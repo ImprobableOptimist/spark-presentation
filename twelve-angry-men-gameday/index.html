@@ -87,6 +87,23 @@ table.res td,table.res th{padding:6px 14px;border-bottom:1px solid var(--line);t
 table.res td:first-child,table.res th:first-child{text-align:left}
 .prog{font-size:15px;color:var(--muted)}
 .hidden{display:none}
+.only{background:#fff6d1;border:1px solid #e2c35a;border-radius:12px;padding:12px 16px;margin-top:14px;color:#3d3000}
+.only .tag{font-size:12px;letter-spacing:.08em;font-weight:800;color:#8a6a00;text-transform:uppercase;margin-bottom:4px}
+@media (prefers-color-scheme: dark){.only{background:#332a0c;border-color:#7a6420;color:#f4e6b5}.only .tag{color:#e8c860}}
+.sees{font-size:12px;letter-spacing:.08em;font-weight:800;color:var(--muted);text-transform:uppercase}
+.code{font-size:64px;font-weight:800;letter-spacing:.15em;text-align:center;font-variant-numeric:tabular-nums}
+.codein{font-size:32px;letter-spacing:.2em;width:130px;text-align:center}
+.sure{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sure button.on{background:var(--ink);color:var(--bg)}
+.opt.sel{border-color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+footer.ft{text-align:center;margin-top:30px;font-size:13px}
+footer.ft a{color:var(--muted);opacity:.6;cursor:pointer;text-decoration:none}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:9}
+.ov .card{width:min(420px,92vw)}
+table.log{border-collapse:collapse;width:100%;font-size:15px}
+table.log td,table.log th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+textarea{width:100%;min-height:220px;font:14px/1.4 ui-monospace,Menlo,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px}
+
 </style>
 </head>
 <body>
@@ -495,11 +512,17 @@ window.ROUNDS = [
 <script>
 (function(){
 const R = window.ROUNDS;
-const KEY = "tam-gameday-2026-12-12";
-let S = load() || fresh();
-function fresh(){ return { names:["Mr. S","Student"], first:1, scores:[0,0], streak:[0,0], rs:{}, done:{}, bonus:{}, view:"setup", cur:null }; }
-function load(){ try{ const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; }catch(e){ return null; } }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+const KEY = "tam-gameday-2026-12-12-v2", SKEY = KEY + "-student", TPKEY = "tam-gameday-tp";
+const PASSHASH = "003786c514e46ff7edbb7097116af53ad1b3f46339df893a8e548bbf90ee4584";
+const CAT = { words:"Vocabulary and roots", roots:"Roots", fix:"Sentence rules", spot:"Devices", evidence:"Reading (SAT-style)", jurors:"Act I recall", holdout:"Argument" };
+const SURE = ["", "guessing", "not sure", "fairly sure", "certain"];
+const STU = 1; // Player 2 is the student
+let tutor = false, askPass = false, passErr = "";
+let S = load(KEY) || fresh();
+let SS = load(SKEY) || { view:"menu", rid:null, i:{}, sel:{}, sure:{}, shown:{} };
+function fresh(){ return { names:["Mr. S","Student"], first:1, scores:[0,0], streak:[0,0], rs:{}, done:{}, bonus:{}, view:"setup", cur:null, log:[] }; }
+function load(k){ try{ const t = localStorage.getItem(k); return t ? JSON.parse(t) : null; }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); localStorage.setItem(SKEY, JSON.stringify(SS)); }catch(e){} }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 const app = document.getElementById("app");
 const other = p => 1 - p;
@@ -509,7 +532,95 @@ function starter(id){ return (S.first + rIdx(id)) % 2; }
 function award(p, n){ S.scores[p] += n; if (S.cur){ const a = S.rs[S.cur.rid] || (S.rs[S.cur.rid] = [0,0]); a[p] += n; } }
 let timer = null;
 function stopTimer(){ if (timer){ clearInterval(timer); timer = null; } }
+function footer(){ return `<footer class="ft"><a id="tutorLink">${tutor ? "Leave tutor mode (student view)" : "Tutor"}</a></footer>`; }
 
+/* ================= tutor unlock ================= */
+async function sha(s){ const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join(""); }
+async function tryPass(p, quiet){
+  try{ if (await sha(p.trim().toLowerCase()) === PASSHASH){ tutor = true; askPass = false; try{ localStorage.setItem(TPKEY, p.trim().toLowerCase()); }catch(e){} render(); return; } }catch(e){}
+  if (!quiet){ passErr = "That passphrase did not work."; render(); }
+}
+function passBox(){
+  return `<div class="ov"><div class="card"><div class="kicker">Tutor mode</div><h3>Passphrase</h3>
+  <input id="pp" type="password" autocomplete="off"><p class="muted" style="color:var(--bad)">${passErr}</p>
+  <div class="row end"><button id="ppx">Cancel</button><button class="primary" id="ppgo">Open</button></div></div></div>`;
+}
+
+/* ================= render switch ================= */
+function render(){
+  stopTimer();
+  if (!tutor) renderStudent(); else renderTutor();
+  if (askPass){ app.insertAdjacentHTML("beforeend", passBox()); const i = document.getElementById("pp"); i.focus();
+    i.onkeydown = e => { if (e.key === "Enter") tryPass(i.value); };
+    document.getElementById("ppgo").onclick = () => tryPass(i.value);
+    document.getElementById("ppx").onclick = () => { askPass = false; passErr = ""; render(); }; }
+  const tl = document.getElementById("tutorLink");
+  if (tl) tl.onclick = () => { if (tutor){ tutor = false; try{ localStorage.removeItem(TPKEY); }catch(e){} render(); } else { askPass = true; passErr = ""; render(); } };
+}
+
+/* ================= STUDENT VIEW ================= */
+function renderStudent(){
+  const head = `<header class="top"><div><h1>Twelve Angry Men Game Day</h1><div class="sub">Your screen · Mr. S keeps the score on his</div></div>
+    ${SS.view !== "menu" ? `<div class="row" style="margin:0"><button class="small" id="sMenu">All rounds</button></div>` : ""}</header>`;
+  if (SS.view === "menu" || !SS.rid){
+    app.innerHTML = head + `<div class="card"><div class="kicker">How it works</div>
+      <p style="margin:6px 0 0">Mr. S will say which round and which question. Go to the same one. On your turn, tap your answer, then tap how sure you are. Your screen shows a <b>2-digit code</b>: read it to Mr. S. When he says so, tap <b>Show why</b>.</p></div>
+      <div class="grid">${R.map((r,i)=>`<button class="rc" data-sr="${r.id}" data-testid="s-round-${r.id}"><span class="kicker">Round ${i+1}</span><span class="t">${r.title}</span><span class="s">${r.skill}</span></button>`).join("")}</div>` + footer();
+    app.querySelectorAll("[data-sr]").forEach(b => b.onclick = () => { SS.view = "round"; SS.rid = b.dataset.sr; save(); render(); });
+    return;
+  }
+  const r = R[rIdx(SS.rid)];
+  let body = "";
+  const bank = r.bank ? `<details class="card" ${SS.i[r.id] ? "" : "open"}><summary style="cursor:pointer;font-weight:700">${r.bankTitle}</summary><div class="bank">${r.bank.map(b=>`<div><b>${b[0]}</b>${b[1]}</div>`).join("")}</div></details>` : "";
+  if (r.type === "mc"){
+    const n = SS.i[r.id] || 0, it = r.items[n], k = r.id + "-" + n;
+    const sel = SS.sel[k], sure = SS.sure[k], shown = SS.shown[k];
+    const passage = it.passage ? r.passages[it.passage] : null;
+    body = bank + `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div class="kicker">Round ${rIdx(r.id)+1} · ${r.title}</div>
+      <div class="row" style="margin:0"><button class="small" id="sPrev" ${n===0?"disabled":""}>Back</button><span class="prog">Question ${n+1} of ${r.items.length}</span><button class="small" id="sNext" data-testid="s-next" ${n+1>=r.items.length?"disabled":""}>Next</button></div></div>
+      <div class="chips">${r.items.map((_,j)=>`<button class="small ${j===n?"primary":""}" data-sj="${j}" style="min-width:44px">${j+1}</button>`).join("")}</div>
+      ${passage ? `<div class="passage" style="margin-top:12px"><div class="pt">${passage.title}</div>${passage.text}</div>` : ""}
+      <div class="q" style="margin-top:12px">${it.q}</div>
+      <div class="opts">${it.opts.map((o,j)=>{ let cls = ""; if (shown){ if (j===it.ans) cls="right"; else if (j===sel) cls="wrong"; } else if (j===sel) cls="sel";
+        return `<button class="opt ${cls}" data-so="${j}" ${shown?"disabled style=\"opacity:1\"":""}><span class="n">${j+1}</span><span>${o}${shown?`<span class="why">${j===it.ans?"Right. ":"Wrong. "}${it.why[j]}</span>`:""}</span></button>`; }).join("")}</div>
+      ${!shown ? `<div class="row"><b>How sure?</b><div class="sure">${[1,2,3,4].map(s=>`<button class="${sure===s?"on":""}" data-ss="${s}">${s} ${SURE[s]}</button>`).join("")}</div></div>` : ""}
+      ${sel!=null && sure && !shown ? `<div class="card" style="margin:14px 0 0;text-align:center"><div class="kicker">Read this to Mr. S</div><div class="code" data-testid="s-code">${sel+1}${sure}</div><div class="muted">first digit = your answer, second = how sure</div></div>` : ""}
+      <div class="row end">${!shown ? `<button id="sShow" data-testid="s-show">Show why (when Mr. S says)</button>` : `<button id="sHide" class="small">Hide answer</button>`}</div>
+      ${shown && r.talk && n+1===r.items.length ? `<div class="teacher" style="font-size:17px;color:var(--ink)">${r.talk}</div>` : ""}
+    </div>`;
+    app.innerHTML = head + body + footer();
+    const go = j => { SS.i[r.id] = j; save(); render(); };
+    document.getElementById("sPrev").onclick = () => go(n-1);
+    document.getElementById("sNext").onclick = () => go(n+1);
+    app.querySelectorAll("[data-sj]").forEach(b => b.onclick = () => go(+b.dataset.sj));
+    app.querySelectorAll("[data-so]").forEach(b => b.onclick = () => { SS.sel[k] = +b.dataset.so; save(); render(); });
+    app.querySelectorAll("[data-ss]").forEach(b => b.onclick = () => { SS.sure[k] = +b.dataset.ss; save(); render(); });
+    const sh = document.getElementById("sShow"); if (sh) sh.onclick = () => { SS.shown[k] = true; save(); render(); };
+    const hd = document.getElementById("sHide"); if (hd) hd.onclick = () => { SS.shown[k] = false; save(); render(); };
+  } else if (r.type === "roots"){
+    const n = SS.i[r.id] || 0, root = r.roots[n];
+    body = `<div class="card"><div class="kicker">Round ${rIdx(r.id)+1} · Root Race</div><p>${r.how}</p></div><div class="card">
+      <div class="row" style="margin:0;justify-content:space-between"><span class="prog">Root ${n+1} of ${r.roots.length}</span>
+      <div class="chips">${r.roots.map((_,j)=>`<button class="small ${j===n?"primary":""}" data-sj="${j}" style="min-width:44px">${j+1}</button>`).join("")}</div></div>
+      <div class="bigroot">${root.root}</div>
+      <p style="text-align:center;font-size:21px;margin:4px 0">means <b>${root.meaning}</b> <span class="muted">(${root.from})</span> · example: ${root.ex}</p>
+      ${root.trap ? `<p style="text-align:center" class="muted">${root.trap}</p>` : ""}
+      <p class="muted" style="text-align:center">Mr. S runs the clock. Say your words out loud.</p></div>`;
+    app.innerHTML = head + body + footer();
+    app.querySelectorAll("[data-sj]").forEach(b => b.onclick = () => { SS.i[r.id] = +b.dataset.sj; save(); render(); });
+  } else {
+    body = `<div class="card"><div class="kicker">Round ${rIdx(r.id)+1} · Hold Out!</div><p style="font-size:20px">${r.how}</p>
+      <h3>The holdout frame</h3><ol class="frame">${r.frame.map(f=>`<li>${f}</li>`).join("")}</ol>
+      <h3 style="margin-top:14px">How you are scored (1 point each)</h3><ul>${r.rubric.map(x=>`<li><b>${x[0]}:</b> ${x[1]}</li>`).join("")}</ul>
+      <p class="muted">Mr. S draws the claim on his screen.</p></div>
+      <details class="card"><summary style="cursor:pointer;font-weight:700">${r.cool.title} (open at the end)</summary><p class="q" style="font-weight:500">${r.cool.q}</p></details>`;
+    app.innerHTML = head + body + footer();
+  }
+  const m = document.getElementById("sMenu"); if (m) m.onclick = () => { SS.view = "menu"; save(); render(); };
+}
+
+/* ================= TUTOR VIEW ================= */
 function scoreboard(active){
   return `<div class="score">${[0,1].map(p => `
     <div class="pl p${p} ${active===p?"active":""}">
@@ -520,15 +631,15 @@ function scoreboard(active){
     </div>${p===0?'<div class="vs">vs</div>':""}`).join("")}</div>`;
 }
 function topbar(){
-  return `<header class="top"><div><h1>Twelve Angry Men Game Day</h1><div class="sub">Head to head · nothing new from the play</div></div>
-  <div class="row" style="margin:0">${S.view!=="setup"?'<button class="small" data-go="menu">All rounds</button>':""}${S.view!=="setup"?'<button class="small" data-go="final">Final scores</button>':""}</div></header>`;
+  return `<header class="top"><div><h1>Twelve Angry Men Game Day</h1><div class="sub">Tutor mode · nothing new from the play</div></div>
+  <div class="row" style="margin:0">${S.view!=="setup"?'<button class="small" data-go="menu">All rounds</button><button class="small" data-go="log" data-testid="logBtn">Log</button><button class="small" data-go="final">Final scores</button>':""}</div></header>`;
 }
-
-function render(){
-  stopTimer();
+function only(html){ return `<div class="only"><div class="tag">Only you</div>${html}</div>`; }
+function renderTutor(){
   if (S.view === "setup") return renderSetup();
   if (S.view === "menu") return renderMenu();
   if (S.view === "final") return renderFinal();
+  if (S.view === "log") return renderLog();
   const r = rnd();
   if (S.cur.phase === "intro") return renderIntro(r);
   if (S.cur.phase === "end") return renderEnd(r);
@@ -536,21 +647,23 @@ function render(){
   if (r.type === "roots") return renderRoots(r);
   if (r.type === "holdout") return renderHold(r);
 }
+function put(html){ app.innerHTML = html + footer(); }
 
 function renderSetup(){
-  app.innerHTML = topbar() + `<div class="card"><div class="kicker">Set up</div><h2>Who is playing?</h2>
-  <div class="grid" style="grid-template-columns:1fr 1fr"><div><label class="muted">Player 1 (blue)</label><input id="n0" value="${esc(S.names[0])}"></div>
-  <div><label class="muted">Player 2 (orange)</label><input id="n1" value="${esc(S.names[1])}"></div></div>
+  put(topbar() + `<div class="card"><div class="kicker">Set up</div><h2>Who is playing?</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr"><div><label class="muted">Player 1, you (blue)</label><input id="n0" value="${esc(S.names[0])}"></div>
+  <div><label class="muted">Player 2, the student (orange)</label><input id="n1" value="${esc(S.names[1])}"></div></div>
   <div class="row"><span class="muted">Who goes first in round 1?</span>
   <button id="f0" class="${S.first===0?"primary":""}">Player 1</button><button id="f1" class="${S.first===1?"primary":""}">Player 2</button>
-  <span class="muted">(after that, the first turn alternates each round)</span></div></div>
-  <div class="card"><div class="kicker">How scoring works</div>
+  <span class="muted">(then the first turn alternates each round)</span></div></div>
+  <div class="card"><div class="kicker">How it runs</div>
   <ul style="margin:6px 0 0;padding-left:22px">
-  <li>Right on your own turn: <b>2 points</b>. Three right in a row on your own turns: <b>+1 streak bonus</b>, and again for each one after that.</li>
-  <li>Miss it, and the other player gets <b>one steal</b> for <b>1 point</b>. No speed points, ever.</li>
-  <li>Root Race: 1 point per real word. Hold Out!: up to 5 points from the listener's scorecard.</li>
-  <li>Win a round: <b>+2</b>. Every answer shows why it is right and why each other choice is wrong. Read those out loud.</li></ul>
-  <div class="row end"><button class="primary" id="go" data-testid="start">Start</button></div></div>`;
+  <li>The student opens this same link on their own screen (no passphrase) and goes to the round and question number you say.</li>
+  <li>Student's turn or steal: they tap an answer and how sure they are, then read you a <b>2-digit code</b> (answer, then how sure). Type it in the yellow box and the board scores it.</li>
+  <li>Your turn: tap your answer here. Then say "Show why" and both of you read the explanations.</li>
+  <li>Right on your own turn: <b>2</b>. Three in a row: <b>+1 streak</b> each time. Steal: <b>1</b>. Round winner: <b>+2</b>. No speed points.</li>
+  <li>The <b>Log</b> keeps every student answer with how sure they were. At the end, Copy it and paste it to Claude to plan Lesson 2's Relearn.</li></ul>
+  <div class="row end"><button class="primary" id="go" data-testid="start">Start</button></div></div>`);
   const grab = () => { S.names = [document.getElementById("n0").value.trim()||"Player 1", document.getElementById("n1").value.trim()||"Player 2"]; };
   document.getElementById("f0").onclick = () => { grab(); S.first = 0; save(); render(); };
   document.getElementById("f1").onclick = () => { grab(); S.first = 1; save(); render(); };
@@ -558,22 +671,22 @@ function renderSetup(){
 }
 
 function renderMenu(){
-  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Pick a round</div><h2>Rounds</h2>
+  put(topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Pick a round</div><h2>Rounds</h2>
   <p class="muted" style="margin-top:0">Suggested order is left to right. Short on time? Skip Juror Quick-Fire. Save Hold Out! for last.</p>
   <div class="grid">${R.map((r,i) => { const s = S.rs[r.id]; return `<button class="rc ${S.done[r.id]?"done":""}" data-round="${r.id}" data-testid="round-${r.id}">
     <span class="kicker">Round ${i+1} · about ${r.mins} min</span><span class="t">${r.title}</span><span class="s">${r.skill}</span>
     <span class="res">${S.done[r.id] ? "Done: "+esc(S.names[0])+" "+s[0]+", "+esc(S.names[1])+" "+s[1] : (s ? "In progress" : "")}</span></button>`; }).join("")}</div>
-  <div class="row end"><button data-reset="1" class="small">Reset whole game</button><button class="primary" data-go="final">Final scores</button></div></div>`;
+  <div class="row end"><button data-reset="1" class="small">Reset whole game</button><button class="primary" data-go="final">Final scores</button></div></div>`);
 }
 
 function renderIntro(r){
   const st = starter(r.id);
-  app.innerHTML = topbar() + scoreboard(st) + `<div class="card"><div class="kicker">Round ${rIdx(r.id)+1} · ${r.skill}</div><h2>${r.title}</h2>
+  put(topbar() + scoreboard(st) + `<div class="card"><div class="sees">Students see · Round ${rIdx(r.id)+1}</div><h2>${r.title}</h2>
   <p style="font-size:20px">${r.how}</p>
   ${r.bank ? `<h3 style="margin-top:14px">${r.bankTitle}</h3><div class="bank">${r.bank.map(b => `<div><b>${b[0]}</b>${b[1]}</div>`).join("")}</div>` : ""}
   ${r.type==="holdout" ? `<h3 style="margin-top:14px">The holdout frame</h3><ol class="frame">${r.frame.map(f=>`<li>${f}</li>`).join("")}</ol>` : ""}
-  <p class="muted">First turn: <b>${esc(S.names[st])}</b></p>
-  <div class="row end"><button data-go="menu">Back</button><button class="primary" id="begin" data-testid="begin">Begin round</button></div></div>`;
+  ${only(`SAY: "Tap Round ${rIdx(r.id)+1}, ${r.title}." ${r.bank ? "Read the "+r.bankTitle.toLowerCase().replace(/ \(.*\)/,"")+" together first: teach before testing." : ""} First turn: <b>${esc(S.names[st])}</b>.`)}
+  <div class="row end"><button data-go="menu">Back</button><button class="primary" id="begin" data-testid="begin">Begin round</button></div></div>`);
   document.getElementById("begin").onclick = () => { S.cur.phase = "play"; save(); render(); };
 }
 
@@ -583,51 +696,85 @@ function renderMC(r){
   const stealer = other(turn);
   const passage = it.passage ? r.passages[it.passage] : null;
   const reveal = c.state === "reveal";
-  let banner = "";
-  if (c.state === "steal") banner = `<div class="banner bad">Not quite. ${esc(S.names[stealer])}, want to steal for 1 point? Pick an answer, or pass.</div>`;
-  if (reveal) banner = `<div class="banner ${c.msgType}">${c.msg}</div>`;
   const active = c.state === "steal" ? stealer : turn;
-  app.innerHTML = topbar() + scoreboard(reveal ? -1 : active) + `<div class="card">
-   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="kicker">${r.title}</div><div class="prog">Question ${c.i+1} of ${r.items.length}</div></div>
+  const isStu = !reveal && active === STU;
+  let banner = "";
+  if (c.state === "steal") banner = `<div class="banner bad">Not quite. ${esc(S.names[stealer])}, want to steal for 1 point?${stealer===STU?" Tap a different answer on your screen and read the new code.":" Pick an answer, or pass."}</div>`;
+  if (reveal) banner = `<div class="banner ${c.msgType}">${c.msg}</div>`;
+  let box;
+  if (isStu){
+    box = only(`<b>${esc(S.names[STU])}'s ${c.state==="steal"?"steal":"turn"}.</b> Type the 2-digit code from their screen:
+      <div class="row" style="margin-top:8px"><input id="codeIn" class="codein" inputmode="numeric" maxlength="2" data-testid="codeIn" autocomplete="off"><button class="primary" id="codeGo" data-testid="codeGo">Score it</button>
+      ${c.state==="steal"?`<button id="pass" data-testid="pass">They pass</button>`:""}</div>
+      <div class="muted" id="codeErr" style="color:var(--bad)">${c.codeErr||""}</div>
+      <div class="muted" style="font-size:14px">No code? Tap their answer above, then how sure they said.${c.pending!=null?` <b>Picked ${c.pending+1}.</b> How sure? `+[1,2,3,4].map(s=>`<button class="small" data-psure="${s}">${s}</button>`).join(" "):""}</div>`);
+  } else if (!reveal){
+    box = only(`<b>Your ${c.state==="steal"?"steal":"turn"}.</b> Tap your answer above (or press 1 to 4). ${c.state==="steal"?`<button id="pass" data-testid="pass" class="small">Pass</button>`:""}`);
+  } else {
+    box = only(`SAY: "Tap Show why." Read the right answer's explanation aloud, then one wrong one.${c.lastSure ? ` ${esc(S.names[STU])} said: <b>${c.lastSure} (${SURE[c.lastSure]})</b>.` : ""}${c.confMiss ? " <b>Confident miss:</b> logged for the Relearn." : ""}`);
+  }
+  put(topbar() + scoreboard(reveal ? -1 : active) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="sees">Students see · Round ${rIdx(r.id)+1}, question ${c.i+1}</div><div class="prog">Question ${c.i+1} of ${r.items.length}</div></div>
    <div class="turn p${active}">${c.state==="steal" ? "Steal chance: " : "Turn: "}${esc(S.names[active])}</div>
    ${passage ? `<div class="passage"><div class="pt">${passage.title}</div>${passage.text}</div>` : ""}
    <div class="q">${it.q}</div>
    <div class="opts">${it.opts.map((o,k) => {
-     let cls = ""; if (reveal && k === it.ans) cls = "right"; else if (c.picked.includes(k)) cls = "wrong";
+     let cls = ""; if (reveal && k === it.ans) cls = "right"; else if (c.picked.includes(k)) cls = "wrong"; else if (c.pending === k) cls = "sel";
      const dis = reveal || c.picked.includes(k);
      return `<button class="opt ${cls}" data-opt="${k}" ${dis?"disabled":""} style="${dis?"opacity:1":""}"><span class="n">${k+1}</span><span>${o}${reveal?`<span class="why">${k===it.ans?"Right. ":"Wrong. "}${it.why[k]}</span>`:""}</span></button>`;
    }).join("")}</div>
    ${banner}
-   <div class="row end">${c.state==="steal" ? `<button id="pass" data-testid="pass">Pass (no steal)</button>` : ""}
-   ${reveal ? `<button class="primary" id="next" data-testid="next">${c.i+1 < r.items.length ? "Next question" : "Finish round"}</button>` : ""}</div>
+   ${box}
+   <div class="row end">${reveal ? `<button class="primary" id="next" data-testid="next">${c.i+1 < r.items.length ? "Next question" : "Finish round"}</button>` : ""}</div>
    ${reveal && r.talk && c.i+1 === r.items.length ? `<div class="teacher" style="font-size:17px;color:var(--ink)">${r.talk}</div>` : ""}
-  </div>`;
-  app.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickMC(+b.dataset.opt));
-  const pass = document.getElementById("pass"); if (pass) pass.onclick = () => { c.state = "reveal"; c.msgType = "gold"; c.msg = `No steal. The answer is ${it.ans+1}.`; save(); render(); };
-  const nx = document.getElementById("next"); if (nx) nx.onclick = () => { if (c.i+1 < r.items.length){ c.i++; c.state = "ask"; c.picked = []; } else { endRound(r); } save(); render(); };
+  </div>`);
+  app.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => tapOpt(+b.dataset.opt));
+  app.querySelectorAll("[data-psure]").forEach(b => b.onclick = () => { const k = c.pending; c.pending = null; pickMC(k, +b.dataset.psure); });
+  const ci = document.getElementById("codeIn");
+  if (ci){ ci.focus(); const go = () => readCode(ci.value); ci.onkeydown = e => { if (e.key === "Enter") go(); }; document.getElementById("codeGo").onclick = go; }
+  const pass = document.getElementById("pass"); if (pass) pass.onclick = () => { if (stealer === STU) logIt(r, c.i, "steal", null, null, false); c.state = "reveal"; c.msgType = "gold"; c.msg = `No steal. The answer is ${it.ans+1}.`; c.lastSure = null; c.confMiss = false; save(); render(); };
+  const nx = document.getElementById("next"); if (nx) nx.onclick = () => { if (c.i+1 < r.items.length){ c.i++; c.state = "ask"; c.picked = []; c.pending = null; c.lastSure = null; c.confMiss = false; c.codeErr = ""; } else { endRound(r); } save(); render(); };
 }
-function pickMC(k){
+function activeOf(r, c){ const turn = (starter(r.id) + c.i) % 2; return c.state === "steal" ? other(turn) : turn; }
+function tapOpt(k){
+  const r = rnd(), c = S.cur; if (c.state === "reveal" || c.picked.includes(k)) return;
+  if (activeOf(r, c) === STU){ c.pending = k; save(); render(); } else pickMC(k, null);
+}
+function readCode(v){
+  const c = S.cur, m = /^\s*([1-4])\s*([1-4])\s*$/.exec(v || "");
+  if (!m){ c.codeErr = "Codes are 2 digits, each 1 to 4 (answer, then how sure)."; save(); render(); return; }
+  const k = +m[1] - 1;
+  if (c.picked.includes(k)){ c.codeErr = `Answer ${k+1} was already tried. They need a different one.`; save(); render(); return; }
+  c.codeErr = ""; pickMC(k, +m[2]);
+}
+function logIt(r, i, how, k, sure, right){
+  const it = r.items[i];
+  S.log.push({ rid:r.id, cat:CAT[r.id], q:i+1, text:it.q.replace(/<[^>]+>/g,"").slice(0,90), how, pick:k==null?null:k+1, ans:it.ans+1, sure, right });
+}
+function pickMC(k, sure){
   const r = rnd(), c = S.cur, it = r.items[c.i], turn = (starter(r.id) + c.i) % 2;
   if (c.state === "reveal" || c.picked.includes(k)) return;
+  const who = activeOf(r, c), right = k === it.ans;
+  if (who === STU){ logIt(r, c.i, c.state === "steal" ? "steal" : "turn", k, sure, right); c.lastSure = sure; c.confMiss = !right && sure >= 3; }
   if (c.state === "ask"){
     c.picked.push(k);
-    if (k === it.ans){
+    if (right){
       S.streak[turn]++; let pts = 2, extra = "";
       if (S.streak[turn] >= 3){ pts += 1; extra = ` Streak bonus: ${S.streak[turn]} in a row, +1.`; }
       award(turn, pts); c.state = "reveal"; c.msgType = "ok"; c.msg = `Right! ${esc(S.names[turn])} +${pts}.${extra}`;
     } else { S.streak[turn] = 0; c.state = "steal"; }
   } else if (c.state === "steal"){
     const st = other(turn); c.picked.push(k);
-    if (k === it.ans){ award(st, 1); c.msgType = "ok"; c.msg = `Stolen! ${esc(S.names[st])} +1.`; }
+    if (right){ award(st, 1); c.msgType = "ok"; c.msg = `Stolen! ${esc(S.names[st])} +1.`; }
     else { c.msgType = "gold"; c.msg = `No luck for either player. The answer is ${it.ans+1}.`; }
     c.state = "reveal";
   }
   save(); render();
 }
 document.addEventListener("keydown", e => {
-  if (!S.cur || S.view !== "round" || e.target.tagName === "INPUT") return;
+  if (!tutor || !S.cur || S.view !== "round" || e.target.tagName === "INPUT") return;
   const r = rnd(); if (!r || r.type !== "mc" || S.cur.phase !== "play") return;
-  if (["1","2","3","4"].includes(e.key)) pickMC(+e.key - 1);
+  if (["1","2","3","4"].includes(e.key)) tapOpt(+e.key - 1);
   if (e.key === "Enter"){ const nx = document.getElementById("next"); if (nx) nx.click(); }
 });
 
@@ -635,20 +782,20 @@ document.addEventListener("keydown", e => {
 function renderRoots(r){
   const c = S.cur, root = r.roots[c.i], turn = (starter(r.id) + c.i) % 2, judge = other(turn);
   if (c.t == null) c.t = 45;
-  app.innerHTML = topbar() + scoreboard(turn) + `<div class="card">
-   <div style="display:flex;justify-content:space-between;align-items:center"><div class="kicker">Root Race</div><div class="prog">Root ${c.i+1} of ${r.roots.length} · stop any time after an even number of turns</div></div>
+  put(topbar() + scoreboard(turn) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center"><div class="sees">Students see · Root Race, root ${c.i+1}</div><div class="prog">Root ${c.i+1} of ${r.roots.length}</div></div>
    <div class="turn p${turn}">Naming words: ${esc(S.names[turn])} · Judge: ${esc(S.names[judge])}</div>
    <div class="bigroot">${root.root}</div>
    <p style="text-align:center;font-size:21px;margin:4px 0">means <b>${root.meaning}</b> <span class="muted">(${root.from})</span> · example: ${root.ex}</p>
    ${root.trap ? `<p style="text-align:center" class="muted">${root.trap}</p>` : ""}
+   ${only(`SAY: "Tap root ${c.i+1}." Then start the clock. The judge counts out loud; you tap +1 for each word that counts.
    <div class="timer ${c.t<=10?"low":""}" id="clock">${c.t}</div>
    <div class="row" style="justify-content:center"><button class="primary" id="startT" data-testid="timer">${c.running?"Pause":(c.t===45?"Start 45 seconds":(c.t===0?"Time!":"Resume"))}</button><button id="resetT" class="small">Reset clock</button></div>
    <div class="tally"><button id="minus" aria-label="take away one word">−1</button><div class="num" data-testid="tally">${c.tally||0}</div><button id="plus" class="primary" data-testid="plus" aria-label="count one word">+1</button></div>
-   <p class="muted" style="text-align:center;margin:0">${esc(S.names[judge])} taps +1 for each word that counts.</p>
    <div class="row" style="justify-content:center"><button id="showS" class="small">${c.showS?"Hide":"Show"} sample words</button></div>
-   ${c.showS ? `<div class="chips" style="justify-content:center">${root.samples.map(w=>`<span class="chip">${w}</span>`).join("")}</div>` : ""}
+   ${c.showS ? `<div class="chips" style="justify-content:center">${root.samples.map(w=>`<span class="chip">${w}</span>`).join("")}</div>` : ""}`)}
    <div class="row end"><button id="bank" class="primary" data-testid="bank">Bank ${c.tally||0} point${(c.tally||0)===1?"":"s"} and next turn</button><button id="endR">End round</button></div>
-  </div>`;
+  </div>`);
   const clock = document.getElementById("clock");
   const tick = () => { c.t = Math.max(0, c.t - 1); clock.textContent = c.t; clock.classList.toggle("low", c.t <= 10);
     if (c.t === 0){ stopTimer(); c.running = false; beep(); save(); render(); } };
@@ -658,7 +805,8 @@ function renderRoots(r){
   document.getElementById("plus").onclick = () => { c.tally = (c.tally||0) + 1; save(); render(); };
   document.getElementById("minus").onclick = () => { c.tally = Math.max(0, (c.tally||0) - 1); save(); render(); };
   document.getElementById("showS").onclick = () => { c.showS = !c.showS; save(); render(); };
-  document.getElementById("bank").onclick = () => { award(turn, c.tally||0); c.tally = 0; c.t = 45; c.running = false; c.showS = false;
+  document.getElementById("bank").onclick = () => { if (turn === STU) S.log.push({ rid:r.id, cat:CAT.roots, q:c.i+1, text:"Root "+root.root, how:"words", count:c.tally||0 });
+    award(turn, c.tally||0); c.tally = 0; c.t = 45; c.running = false; c.showS = false;
     if (c.i+1 < r.roots.length) c.i++; else endRound(r); save(); render(); };
   document.getElementById("endR").onclick = () => { endRound(r); save(); render(); };
 }
@@ -674,25 +822,23 @@ function renderHold(r){
   const claim = c.claim >= 0 ? r.claims[c.claim] : null;
   const checks = c.checks || (c.checks = [false,false,false,false,false]);
   const pts = checks.filter(Boolean).length;
-  app.innerHTML = topbar() + scoreboard(turn) + `<div class="card">
-   <div style="display:flex;justify-content:space-between;align-items:center"><div class="kicker">Hold Out!</div><div class="prog">Turn ${c.i+1} · play 2 or 4 turns</div></div>
+  put(topbar() + scoreboard(turn) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center"><div class="sees">Students see · Hold Out! frame and scorecard</div><div class="prog">Turn ${c.i+1} · play 2 or 4 turns</div></div>
    <div class="turn p${turn}">Holding out: ${esc(S.names[turn])} · Listener: ${esc(S.names[judge])}</div>
    ${claim ? `<div class="claim" data-testid="claim">"${claim}"</div>` : `<p class="claim muted">Draw a claim to start</p>`}
    <div class="row" style="justify-content:center"><button id="draw" class="${claim?"small":"primary"}" data-testid="draw">${claim?"Draw a different claim":"Draw a claim"}</button></div>
-   ${claim ? `
+   ${claim ? only(`SAY the claim out loud. Plan 60 seconds, talk up to 90, then the listener asks ONE objection.
    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
     <div><h3>${c.stage==="plan"?"Plan (60 seconds)":"Talk (up to 90 seconds)"}</h3>
       <div class="timer ${c.t<=10?"low":""}" id="clock">${c.t}</div>
       <div class="row" style="justify-content:center"><button class="primary" id="startT">${c.running?"Pause":(c.t===0?"Time!":"Start")}</button>
-      <button id="switch" class="small">${c.stage==="plan"?"Skip to talk":"Back to plan"}</button></div>
-      <ol class="frame" style="margin-top:12px">${r.frame.map(f=>`<li>${f}</li>`).join("")}</ol>
-      <p class="muted">Then the listener asks <b>one</b> objection. Answer it.</p></div>
+      <button id="switch" class="small">${c.stage==="plan"?"Skip to talk":"Back to plan"}</button></div></div>
     <div class="rub"><h3>${esc(S.names[judge])} scores (1 point each)</h3>
       ${r.rubric.map((x,k)=>`<label><input type="checkbox" data-chk="${k}" ${checks[k]?"checked":""}><span><b>${x[0]}</b><br><span class="muted">${x[1]}</span></span></label>`).join("")}
       <div class="banner gold">${pts} point${pts===1?"":"s"}</div></div>
-   </div>` : ""}
+   </div>`) : ""}
    <div class="row end"><button id="endR">End round</button>${claim?`<button class="primary" id="bank" data-testid="bankH">Bank ${pts} and next turn</button>`:""}</div>
-  </div>`;
+  </div>`);
   document.getElementById("draw").onclick = () => { const used = c.used || (c.used = []); let pool = r.claims.map((_,k)=>k).filter(k=>!used.includes(k)); if (!pool.length){ c.used = []; pool = r.claims.map((_,k)=>k); }
     c.claim = pool[Math.floor(Math.random()*pool.length)]; c.used.push(c.claim); c.t = 60; c.stage = "plan"; c.running = false; save(); render(); };
   document.getElementById("endR").onclick = () => { c.cool = true; save(); render(); };
@@ -704,17 +850,18 @@ function renderHold(r){
   document.getElementById("startT").onclick = () => { if (c.t === 0) return; c.running = !c.running; save(); render(); };
   document.getElementById("switch").onclick = () => { c.running = false; if (c.stage === "plan"){ c.stage = "talk"; c.t = 90; } else { c.stage = "plan"; c.t = 60; } save(); render(); };
   app.querySelectorAll("[data-chk]").forEach(b => b.onchange = () => { checks[+b.dataset.chk] = b.checked; save(); render(); });
-  document.getElementById("bank").onclick = () => { award(turn, pts); c.i++; c.claim = -1; c.checks = null; c.t = 60; c.stage = "plan"; c.running = false; save(); render(); };
+  document.getElementById("bank").onclick = () => { if (turn === STU) S.log.push({ rid:r.id, cat:CAT.holdout, q:c.i+1, text:claim, how:"argue", missed:r.rubric.filter((_,k)=>!checks[k]).map(x=>x[0]), pts });
+    award(turn, pts); c.i++; c.claim = -1; c.checks = null; c.t = 60; c.stage = "plan"; c.running = false; save(); render(); };
 }
 function renderCool(r){
-  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Hold Out!</div><h2>${r.cool.title}</h2>
+  put(topbar() + scoreboard(-1) + `<div class="card"><div class="sees">Students see · open "Last thought" at the bottom of their Hold Out! page</div><h2>${r.cool.title}</h2>
    <p class="q" style="font-weight:500">${r.cool.q}</p>
-   <details class="teacher"><summary>For the teacher</summary>${r.cool.teacher}</details>
-   <div class="row end"><button class="primary" id="fin" data-testid="finishHold">Finish round</button></div></div>`;
+   ${only(r.cool.teacher)}
+   <div class="row end"><button class="primary" id="fin" data-testid="finishHold">Finish round</button></div></div>`);
   document.getElementById("fin").onclick = () => { endRound(r); save(); render(); };
 }
 
-/* ---------- round end, final ---------- */
+/* ---------- round end, final, log ---------- */
 function endRound(r){
   stopTimer();
   const s = S.rs[r.id] || (S.rs[r.id] = [0,0]);
@@ -726,26 +873,69 @@ function endRound(r){
 }
 function renderEnd(r){
   const s = S.rs[r.id] || [0,0], w = S.cur.winner;
-  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">${r.title} · round over</div>
+  put(topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">${r.title} · round over</div>
    <div class="w" style="color:${w===0?"var(--p0)":w===1?"var(--p1)":"var(--ink)"}">${w>=0 ? esc(S.names[w])+" wins the round" : "Tied round"}</div>
    <p style="font-size:20px">${esc(S.names[0])} ${s[0]} · ${esc(S.names[1])} ${s[1]}${w>=0?" · round winner +2":" · no bonus on a tie"}</p>
-   <div class="row" style="justify-content:center"><button class="primary" data-go="menu" data-testid="toMenu">Pick the next round</button></div></div>`;
+   ${only(summaryFor(r.id) || "No student answers logged in this round.")}
+   <div class="row" style="justify-content:center"><button class="primary" data-go="menu" data-testid="toMenu">Pick the next round</button></div></div>`);
+}
+function stats(){
+  const out = {};
+  S.log.filter(e => e.how === "turn" || e.how === "steal").forEach(e => { if (e.pick == null) return;
+    const o = out[e.cat] || (out[e.cat] = { n:0, right:0, conf:[] }); o.n++; if (e.right) o.right++; if (!e.right && e.sure >= 3) o.conf.push(e); });
+  return out;
+}
+function summaryFor(rid){
+  const L = S.log.filter(e => e.rid === rid && e.pick != null); if (!L.length) return "";
+  const n = L.length, ok = L.filter(e=>e.right).length, cm = L.filter(e=>!e.right && e.sure>=3);
+  return `${esc(S.names[STU])}: <b>${ok} of ${n}</b> right (${Math.round(100*ok/n)}%).${cm.length ? " Confident misses: "+cm.map(e=>"question "+e.q).join(", ")+"." : " No confident misses."}`;
+}
+function copyText(){
+  const st = stats(), lines = [];
+  lines.push(`TWELVE ANGRY MEN GAME DAY · 2026-12-12 · ${S.names[STU]} vs ${S.names[0]}`);
+  lines.push(`Score: ${S.names[0]} ${S.scores[0]}, ${S.names[STU]} ${S.scores[STU]}`);
+  lines.push("", `${S.names[STU]} by category (own turns and steals):`);
+  Object.keys(st).forEach(k => { const o = st[k]; lines.push(`- ${k}: ${o.right}/${o.n} right (${Math.round(100*o.right/o.n)}%)${o.right/o.n < .7 ? "  BELOW 70%" : ""}${o.conf.length ? `, ${o.conf.length} confident miss(es)` : ""}`); });
+  const roots = S.log.filter(e => e.how === "words"); if (roots.length) lines.push(`- Roots: ${roots.map(e=>e.text+" "+e.count+" words").join("; ")}`);
+  const hold = S.log.filter(e => e.how === "argue"); if (hold.length) lines.push(`- Argument (Hold Out!): ${hold.map(e=>e.pts+"/5"+(e.missed.length?" (missed: "+e.missed.join(", ")+")":"")).join("; ")}`);
+  const cm = S.log.filter(e => e.pick != null && !e.right && e.sure >= 3);
+  lines.push("", "Confident misses (sure 3 or 4 and wrong):");
+  if (!cm.length) lines.push("- none"); else cm.forEach(e => lines.push(`- ${e.cat}, question ${e.q}: "${e.text}" picked ${e.pick}, right ${e.ans}, sure ${e.sure}`));
+  const low = S.log.filter(e => e.pick != null && e.sure && e.sure <= 2 && e.right);
+  if (low.length) lines.push("", "Right but unsure (1 or 2): " + low.map(e => `${e.cat} q${e.q}`).join(", "));
+  lines.push("", "NEXT STEPS: plan an 8-minute Relearn in Twelve Angry Men Lesson 2 for any category below 70% and for every confident miss (teach it a different way, then 3 exit items). Return flagged items in the next two Starters. This was a one-student game day; the other Group 2 student was absent.");
+  return lines.join("\n");
+}
+function renderLog(){
+  const st = stats();
+  put(topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Log</div><h2>${esc(S.names[STU])}'s answers</h2>
+   <table class="log"><tr><th>Category</th><th>Right</th><th>Confident misses</th></tr>
+   ${Object.keys(st).map(k=>{ const o = st[k], p = Math.round(100*o.right/o.n); return `<tr><td>${k}</td><td>${o.right} of ${o.n} (${p}%)${p<70?" <b style='color:var(--bad)'>below 70%</b>":""}</td><td>${o.conf.map(e=>"question "+e.q).join(", ")||"none"}</td></tr>`; }).join("") || `<tr><td colspan="3" class="muted">Nothing logged yet.</td></tr>`}</table>
+   <h3 style="margin-top:16px">Every answer</h3>
+   <table class="log"><tr><th>Round</th><th>Q</th><th>How</th><th>Picked</th><th>Right answer</th><th>Sure</th></tr>
+   ${S.log.filter(e=>e.how==="turn"||e.how==="steal").map(e=>`<tr><td>${e.cat}</td><td>${e.q}</td><td>${e.how}</td><td>${e.pick==null?"passed":e.pick}</td><td>${e.ans}${e.right?" ✓":""}</td><td>${e.sure||""}</td></tr>`).join("")}</table>
+   ${only(`After class: tap <b>Copy</b> and paste it to Claude in the Twelve Angry Men thread to plan Lesson 2's Relearn.`)}
+   <textarea id="logTxt" readonly data-testid="logTxt">${esc(copyText())}</textarea>
+   <div class="row end"><button class="primary" id="copy" data-testid="copy">Copy</button></div></div>`);
+  document.getElementById("copy").onclick = () => { const t = document.getElementById("logTxt"); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => { document.getElementById("copy").textContent = "Copied"; }, () => { document.execCommand("copy"); document.getElementById("copy").textContent = "Copied"; }); };
 }
 function renderFinal(){
   const [a,b] = S.scores, w = a===b ? -1 : (a>b?0:1);
-  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">Final</div>
+  put(topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">Final</div>
    <div class="w" style="color:${w===0?"var(--p0)":w===1?"var(--p1)":"var(--ink)"}">${w>=0 ? esc(S.names[w])+" wins!" : "It's a tie!"}</div>
    <table class="res"><tr><th>Round</th><th>${esc(S.names[0])}</th><th>${esc(S.names[1])}</th></tr>
    ${R.filter(r=>S.rs[r.id]).map(r=>`<tr><td>${r.title}</td><td>${S.rs[r.id][0]}</td><td>${S.rs[r.id][1]}</td></tr>`).join("")}
    <tr><td><b>Total (with round bonuses)</b></td><td><b>${a}</b></td><td><b>${b}</b></td></tr></table>
    <p class="muted">Ask: which round was hardest, and which rule or word will you remember next week?</p>
-   <div class="row" style="justify-content:center"><button data-go="menu">Back to rounds</button></div></div>`;
+   <div class="row" style="justify-content:center"><button data-go="log">Open the Log</button><button data-go="menu">Back to rounds</button></div></div>`);
 }
 
-/* ---------- global clicks ---------- */
+/* ---------- global clicks (tutor) ---------- */
 app.addEventListener("click", e => {
+  if (!tutor) return;
   const t = e.target.closest("button"); if (!t) return;
-  if (t.dataset.go){ if (S.cur && S.cur.phase !== "end" && t.dataset.go !== "round"){ /* leaving mid-round keeps progress */ } S.view = t.dataset.go; save(); render(); }
+  if (t.dataset.go){ S.view = t.dataset.go; save(); render(); }
   else if (t.dataset.round){ const id = t.dataset.round;
     if (S.cur && S.cur.rid === id && S.cur.phase !== "end"){ S.view = "round"; }
     else { S.cur = { rid:id, i:0, phase:"intro", state:"ask", picked:[] }; if (S.done[id]){ S.cur.phase = "end"; S.cur.winner = winnerOf(id); } S.view = "round"; }
@@ -755,7 +945,9 @@ app.addEventListener("click", e => {
 });
 function winnerOf(id){ const s = S.rs[id] || [0,0]; return s[0]===s[1] ? -1 : (s[0]>s[1]?0:1); }
 render();
+try{ const tp = localStorage.getItem(TPKEY); if (tp) tryPass(tp, true); }catch(e){}
 })();
+
 </script>
 </body>
 </html>
