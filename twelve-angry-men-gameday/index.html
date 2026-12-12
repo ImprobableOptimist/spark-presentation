@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twelve Angry Men Game Day</title>
+<style>
+:root{
+  --bg:#f6f4ef; --card:#ffffff; --ink:#1d1d1f; --muted:#5b5b63; --line:#dedad2;
+  --p0:#1f5fa8; --p0soft:#e3edf9; --p1:#b4521a; --p1soft:#fbe9dd;
+  --ok:#1e7a3c; --oksoft:#e2f3e7; --bad:#b3261e; --badsoft:#fbe4e2; --gold:#9a6b00; --goldsoft:#fff3cf;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#16161a; --card:#212127; --ink:#f1f0ec; --muted:#a8a7b0; --line:#34343c;
+    --p0:#7fb2ee; --p0soft:#1d2c40; --p1:#f0a46e; --p1soft:#3a2618;
+    --ok:#6fd08f; --oksoft:#173322; --bad:#ff8a80; --badsoft:#3b1c1a; --gold:#f2c94c; --goldsoft:#3a3015; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:8px 16px}
+button:hover{border-color:var(--muted)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.small{min-height:36px;padding:4px 10px;font-size:15px}
+input{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-height:44px;width:100%}
+.wrap{max-width:1100px;margin:0 auto;padding:16px 20px 60px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+header.top h1{font-size:20px;margin:0;letter-spacing:.2px}
+header.top .sub{color:var(--muted);font-size:15px}
+.score{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:stretch;margin-bottom:16px}
+.pl{border-radius:14px;padding:12px 16px;border:2px solid transparent;background:var(--card);display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pl .nm{font-weight:700;font-size:20px}
+.pl .pts{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.pl .meta{font-size:14px;color:var(--muted)}
+.pl.p0 .nm,.pl.p0 .pts{color:var(--p0)} .pl.p1 .nm,.pl.p1 .pts{color:var(--p1)}
+.pl.active.p0{border-color:var(--p0);background:var(--p0soft)} .pl.active.p1{border-color:var(--p1);background:var(--p1soft)}
+.pl .adj{display:flex;flex-direction:column;gap:4px}
+.pl .adj button{min-height:30px;min-width:40px;padding:0 8px;font-size:14px}
+.vs{align-self:center;color:var(--muted);font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-bottom:14px}
+.kicker{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+h2{margin:4px 0 10px;font-size:28px}
+h3{margin:0 0 8px;font-size:20px}
+.muted{color:var(--muted)}
+.turn{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;font-size:16px;margin-bottom:10px}
+.turn.p0{background:var(--p0soft);color:var(--p0)} .turn.p1{background:var(--p1soft);color:var(--p1)}
+.q{font-size:26px;font-weight:600;line-height:1.35;margin:6px 0 16px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:760px){.opts{grid-template-columns:1fr}.score{grid-template-columns:1fr}.vs{display:none}}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;padding:14px 16px;font-size:20px;min-height:64px;border-width:2px}
+.opt .n{flex:0 0 34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;background:var(--bg);border:1px solid var(--line)}
+.opt.right{border-color:var(--ok);background:var(--oksoft)}
+.opt.wrong{border-color:var(--bad);background:var(--badsoft)}
+.opt .why{display:block;font-size:16px;color:var(--muted);margin-top:6px;font-weight:400}
+.opt.right .why{color:var(--ink)}
+.banner{border-radius:12px;padding:12px 16px;margin:14px 0 0;font-weight:600;font-size:19px}
+.banner.ok{background:var(--oksoft);color:var(--ok)} .banner.bad{background:var(--badsoft);color:var(--bad)} .banner.gold{background:var(--goldsoft);color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+.row.end{justify-content:flex-end}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.rc{text-align:left;padding:16px;border-radius:14px;min-height:120px;display:flex;flex-direction:column;gap:4px;border-width:2px}
+.rc .t{font-weight:700;font-size:20px}
+.rc .s{color:var(--muted);font-size:15px}
+.rc.done{opacity:.6}
+.rc .res{font-size:14px;margin-top:auto}
+.bank{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px 18px;margin-top:8px}
+.bank div{font-size:16px} .bank b{display:block}
+.passage{background:var(--bg);border-left:4px solid var(--muted);border-radius:8px;padding:12px 16px;font-size:19px;line-height:1.55;margin:4px 0 14px}
+.passage .pt{font-weight:700;margin-bottom:4px}
+.timer{font-size:72px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;line-height:1}
+.timer.low{color:var(--bad)}
+.bigroot{font-size:56px;font-weight:800;text-align:center;letter-spacing:.02em}
+.tally{display:flex;align-items:center;justify-content:center;gap:16px;margin:12px 0}
+.tally .num{font-size:48px;font-weight:800;min-width:70px;text-align:center;font-variant-numeric:tabular-nums}
+.tally button{font-size:22px;min-width:64px;min-height:56px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 12px;font-size:16px}
+.claim{font-size:34px;font-weight:700;text-align:center;margin:10px 0}
+.frame{font-size:18px;margin:0;padding-left:20px}
+.rub label{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;min-height:44px}
+.rub input{width:24px;height:24px;min-height:0;margin-top:2px;flex:0 0 24px}
+.teacher{border:1px dashed var(--line);border-radius:12px;padding:10px 14px;margin-top:14px;font-size:15px;color:var(--muted)}
+.final{text-align:center}
+.final .w{font-size:44px;font-weight:800;margin:6px 0}
+table.res{border-collapse:collapse;margin:12px auto;font-size:17px}
+table.res td,table.res th{padding:6px 14px;border-bottom:1px solid var(--line);text-align:center}
+table.res td:first-child,table.res th:first-child{text-align:left}
+.prog{font-size:15px;color:var(--muted)}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+// Game Day content. Every item: q, opts (4), ans (index), why (one line per option).
+window.ROUNDS = [
+{
+  id: "words", title: "Word Duel", skill: "Vocabulary and roots", mins: 8, type: "mc",
+  how: "Take turns. Answer on your turn for 2 points. Miss it and the other player can steal for 1. Three right in a row on your own turns earns a streak bonus of +1 each time.",
+  bankTitle: "Word bank (quick look before you start)",
+  bank: [
+    ["acquit (verb)", "to declare someone not guilty. Latin ad (to) + quietus (at rest)."],
+    ["dissent (noun, verb)", "disagreement with what most people think or decide. Latin dis (apart) + sentire (to feel)."],
+    ["testimony (noun)", "what a witness says under oath. Latin testis (witness)."],
+    ["deliberate (verb, adjective)", "verb: to think over and talk through carefully. Adjective: done on purpose. Latin libra (scale for weighing)."],
+    ["prosecute (verb)", "to bring a legal case against someone. Look-alike: persecute (to treat cruelly)."],
+    ["skeptical (adjective)", "doubting; wanting proof first. Greek skeptesthai (to look at carefully)."],
+    ["unanimous (adjective)", "agreed on by everyone. Latin unus (one) + animus (mind)."],
+    ["verdict (noun)", "a jury's decision. Latin verus (true) + dictum (said)."],
+    ["conform (verb)", "to act or think the way the group does. Latin con (with) + formare (to shape)."],
+    ["From before: impartial, culpable", "impartial: not taking sides. culpable: deserving blame (Latin culpa, fault)."]
+  ],
+  items: [
+    { q: "The jury found the evidence weak, so they voted to ___ him, and he walked out free.",
+      opts: ["prosecute", "acquit", "conform", "deliberate"], ans: 1,
+      why: ["Prosecute means to bring a case against someone. That happens before a trial; it does not set anyone free.",
+            "Acquit means to declare someone not guilty. Latin ad (to) + quietus (at rest): the matter is put to rest.",
+            "Conform means to go along with the group. It is not a verdict.",
+            "Deliberate means to talk something over carefully. Jurors deliberate before they acquit, but talking does not free anyone."] },
+    { q: "What does dissent mean?",
+      opts: ["A disagreement with what most people think or decide", "A downward slope or a fall", "A vote that everyone agrees on", "A faint smell"], ans: 0,
+      why: ["Dissent comes from Latin dis (apart) + sentire (to feel): to feel differently from the rest.",
+            "That is descent, a sound-alike. Descent means going down.",
+            "That is the opposite. A vote everyone agrees on is unanimous.",
+            "That is scent, another sound-alike."] },
+    { q: "Unanimous comes from Latin unus (one) + animus (mind). Which word shares the root that means \"one\"?",
+      opts: ["under", "uniform", "uncle", "unhappy"], ans: 1,
+      why: ["Under is an old English word. Its \"un\" has nothing to do with one.",
+            "Uniform = uni (one) + form: one look for everybody.",
+            "Uncle comes from Latin avunculus (a mother's brother). The \"un\" is an accident of spelling.",
+            "In unhappy, un- means \"not\", a different prefix. Not happy is not \"one happy\"."] },
+    { q: "The state will ___ the man for the crime in court.",
+      opts: ["persecute", "prosecute", "acquit", "dissent"], ans: 1,
+      why: ["The look-alike trap. Persecute means to treat someone cruelly again and again, often for who they are or what they believe.",
+            "Prosecute means to bring a legal case against someone. The prosecutor is the lawyer who argues guilt.",
+            "Acquit is what a jury does when it finds someone not guilty: the opposite outcome.",
+            "Dissent means to disagree. A state does not \"dissent\" a person."] },
+    { q: "Under oath, the witness told the court what she saw. What she said is her ___.",
+      opts: ["verdict", "testimony", "evidence", "dissent"], ans: 1,
+      why: ["A verdict is the jury's decision, not a witness's words.",
+            "Testimony is what a witness says under oath. Latin testis, a witness.",
+            "Close, but evidence is the bigger category: anything used to prove a point, including objects, records and testimony. What she said is testimony.",
+            "Dissent is disagreement. She is reporting, not disagreeing."] },
+    { q: "Before choosing, the team took ten minutes to ___: they weighed each option and talked it through.",
+      opts: ["conform", "acquit", "deliberate", "prosecute"], ans: 2,
+      why: ["Conform means going along with the group, not weighing options.",
+            "Acquit means to declare someone not guilty.",
+            "Deliberate (verb) means to think over and discuss carefully. From Latin libra, a scale: you weigh the choices.",
+            "Prosecute means to bring a case in court."] },
+    { q: "Which person is being skeptical?",
+      opts: ["Maya believes the ad the moment she sees it.", "Jordan asks for proof before believing the ad.", "Sam ignores the ad completely.", "Lee likes the ad because all her friends do."], ans: 1,
+      why: ["Believing right away is the opposite of skeptical. That is closer to gullible.",
+            "Skeptical means doubting and wanting proof. From Greek skeptesthai, to look at carefully.",
+            "Ignoring something is not questioning it. A skeptic looks closely.",
+            "Liking something because friends do is conforming."] },
+    { q: "Someone who changes their answer only because everyone else picked a different one is trying to ___.",
+      opts: ["dissent", "conform", "deliberate", "acquit"], ans: 1,
+      why: ["Dissent is the opposite: standing apart from the group.",
+            "Conform means to act or think the way the group does. Latin con (with) + formare (to shape): shaped like the others.",
+            "Deliberating means weighing it carefully. Switching just to match others skips that.",
+            "Acquit means to declare someone not guilty."] },
+    { q: "From before: a judge must be impartial. What does impartial mean?",
+      opts: ["only partly finished", "not taking sides", "very strict", "in a hurry"], ans: 1,
+      why: ["The trap. Partial can mean incomplete, but here it means favoring one side. Im- (not) + partial (taking a side).",
+            "Impartial means fair: not favoring either side.",
+            "A strict judge can still be fair or unfair. Impartial is about sides, not strictness.",
+            "Nothing in the word is about speed."] },
+    { q: "From before: if a person is culpable, they are...",
+      opts: ["able to be cut", "deserving blame", "easy to fool", "very kind"], ans: 1,
+      why: ["A guess from the sound of \"cut\". Not in the word at all.",
+            "Culpable comes from Latin culpa, fault or blame, as in \"mea culpa\" (my fault).",
+            "Easy to fool is gullible.",
+            "Not related."] },
+    { q: "Verdict comes from Latin verus + dictum. What does it literally mean?",
+      opts: ["a true saying", "a green decision", "a judge's order", "a final vote"], ans: 0,
+      why: ["Verus = true, dictum = said. A verdict is meant to be the truth, spoken aloud.",
+            "Verde (green) is a different root. It only sounds similar.",
+            "Close in meaning, but the parts say \"true\" and \"said\", and the jury, not the judge, gives the verdict.",
+            "A verdict comes from a vote, but the word parts mean \"true\" + \"said\"."] },
+    { q: "Which sentence uses deliberate as an ADJECTIVE (done on purpose)?",
+      opts: ["The jurors will deliberate after lunch.", "She made a deliberate choice to sit in the front row.", "They deliberated for hours.", "Let's deliberate before we vote."], ans: 1,
+      why: ["Here it is a verb (to talk over), said dih-LIB-uh-rate.",
+            "As an adjective (dih-LIB-ur-it), deliberate means done on purpose, after thinking. It describes the noun \"choice\".",
+            "Deliberated is a verb in the past tense.",
+            "A verb again: an action they will do."] }
+  ]
+},
+{
+  id: "roots", title: "Root Race", skill: "Roots and word families", mins: 7, type: "roots",
+  how: "On your turn, a root appears. When the clock starts, name as many real words built on that root as you can in 45 seconds. The other player is the judge and taps +1 for each word that counts. 1 point per word. Words only count if the root keeps its meaning.",
+  roots: [
+    { root: "dict", meaning: "say, speak", from: "Latin dicere, dictum", ex: "verdict (a true saying)",
+      samples: ["dictionary", "predict", "contradict", "dictate", "dictator", "diction", "verdict", "indict", "edict", "addict", "benediction", "dictation"],
+      trap: "" },
+    { root: "uni / un", meaning: "one", from: "Latin unus", ex: "unanimous (one mind)",
+      samples: ["uniform", "unicorn", "unit", "unite", "union", "unique", "universe", "unicycle", "unison", "unify", "unanimous", "reunion"],
+      trap: "Does NOT count: un- meaning \"not\" (unhappy, unfair). That is a different prefix." },
+    { root: "spec / spect", meaning: "look, see", from: "Latin specere", ex: "spectator (a person who looks on)",
+      samples: ["inspect", "spectator", "respect", "suspect", "spectacles", "spectacular", "perspective", "prospect", "specimen", "retrospect", "inspector", "expect"],
+      trap: "Fun fact: skeptical looks related but comes from Greek skeptesthai, which also means to look carefully. Judge's call." },
+    { root: "jur / jus", meaning: "law, swear", from: "Latin ius, iuris and iurare", ex: "jury (people sworn to decide)",
+      samples: ["jury", "juror", "justice", "just", "unjust", "justify", "injury", "perjury", "jurisdiction", "jurist", "injustice"],
+      trap: "" },
+    { root: "cred", meaning: "believe", from: "Latin credere", ex: "incredible (not believable)",
+      samples: ["credit", "credible", "incredible", "credentials", "creed", "credulous", "discredit", "accredited", "credence"],
+      trap: "" },
+    { root: "anim", meaning: "mind, life, spirit", from: "Latin animus, anima", ex: "unanimous (one mind)",
+      samples: ["animal", "animate", "animation", "animated", "inanimate", "unanimous", "magnanimous", "animosity", "reanimate"],
+      trap: "" },
+    { root: "voc / vok", meaning: "voice, call", from: "Latin vox, vocare", ex: "vocal (using the voice)",
+      samples: ["vocal", "vocabulary", "advocate", "provoke", "invoke", "evoke", "revoke", "vocation", "vociferous", "equivocal"],
+      trap: "" },
+    { root: "port", meaning: "carry", from: "Latin portare", ex: "transport (carry across)",
+      samples: ["transport", "portable", "import", "export", "report", "support", "porter", "deport", "passport", "portfolio"],
+      trap: "Port meaning a harbor is a different (but related) root. Judge's call." }
+  ]
+},
+{
+  id: "fix", title: "Fix-It Showdown", skill: "Sentence rules", mins: 8, type: "mc",
+  how: "Same turns as Word Duel. Read the sentence out loud before you pick. Every answer names the rule.",
+  bankTitle: "The five rules (read these first)",
+  bank: [
+    ["Commas in a list", "Three or more items: a comma after each item except the last, and \"and\" before the last. \"Pencils, paper, and water.\""],
+    ["Comma after an opener", "An opener sets the scene before the main sentence starts. Put a comma where it ends. \"When the door closed, the jurors sat down.\""],
+    ["Comma before a joining word", "Joining words: for, and, nor, but, or, yet, so. Comma before one only when it joins two complete sentences. \"The room was hot, and the fan was broken.\""],
+    ["Fragment", "A piece of a sentence punctuated as if it were whole: missing a subject, a main verb, or a finished thought. \"Because the room was hot.\""],
+    ["Run-on or comma splice", "Two complete sentences jammed together with nothing (run-on) or with only a comma (comma splice). Fix with a period, or a comma plus a joining word."]
+  ],
+  items: [
+    { q: "Which version is punctuated correctly?",
+      opts: ["The room was hot, the fan was broken.", "The room was hot, and the fan was broken.", "The room was hot and, the fan was broken.", "The room was hot the fan was broken."], ans: 1,
+      why: ["Comma splice: two complete sentences held together by only a comma. A comma alone is not strong enough.",
+            "Comma before a joining word: \"The room was hot\" and \"the fan was broken\" are both complete sentences, so a comma goes before \"and\".",
+            "The comma belongs before the joining word, not after it.",
+            "Run-on: two complete sentences crashed together with nothing between them."] },
+    { q: "What is wrong with this? \"Because the vote was eleven to one.\"",
+      opts: ["It is a fragment.", "It is a run-on.", "It needs a list comma.", "Nothing. It is a complete sentence."], ans: 0,
+      why: ["Fragment: \"because\" leaves the thought unfinished. Because the vote was eleven to one... what? Fix: \"The jury kept talking because the vote was eleven to one.\"",
+            "A run-on has two complete sentences jammed together. This has less than one.",
+            "There is no list here.",
+            "It has a subject and a verb, but \"because\" makes it wait for more. No finished thought."] },
+    { q: "Which version uses commas in a list correctly?",
+      opts: ["The guard brought pencils paper and water.", "The guard brought pencils, paper, and water.", "The guard brought, pencils, paper, and water.", "The guard brought pencils, paper and, water."], ans: 1,
+      why: ["Missing list commas: three items need commas between them.",
+            "Commas in a list: a comma after each item except the last, and \"and\" before the last.",
+            "No comma between the verb and the list. \"Brought pencils\" stays together.",
+            "The comma goes before \"and\", not after it."] },
+    { q: "Where does the comma go? \"After the judge finished the jurors left the courtroom.\"",
+      opts: ["After the, judge finished the jurors left the courtroom.", "After the judge finished, the jurors left the courtroom.", "After the judge finished the jurors, left the courtroom.", "No comma is needed."], ans: 1,
+      why: ["That splits the opener in the middle.",
+            "Comma after an opener: \"After the judge finished\" sets the scene; the main sentence starts at \"the jurors\".",
+            "A comma between the subject (jurors) and its verb (left) breaks the sentence apart.",
+            "Without it, a reader stumbles: \"After the judge finished the jurors...\" sounds like the judge finished off the jurors. The opener comma prevents that."] },
+    { q: "Name the problem: \"I asked a question, nobody answered.\"",
+      opts: ["fragment", "comma splice", "missing list comma", "missing opener comma"], ans: 1,
+      why: ["Both halves are complete, so it is not a fragment.",
+            "Comma splice: two complete sentences glued with only a comma. Fix: \"I asked a question, but nobody answered.\" or \"I asked a question. Nobody answered.\"",
+            "No list here.",
+            "\"I asked a question\" is not an opener. It is a complete sentence on its own."] },
+    { q: "Careful, this asks for the WRONG one. Which fix for this run-on is STILL wrong? \"My phone died I couldn't call home.\"",
+      opts: ["My phone died, so I couldn't call home.", "My phone died. I couldn't call home.", "My phone died, I couldn't call home.", "Because my phone died, I couldn't call home."], ans: 2,
+      why: ["This one works: a comma plus the joining word \"so\".",
+            "This one works: two separate sentences.",
+            "Still wrong: a comma by itself between two complete sentences is a comma splice.",
+            "This one works: \"Because my phone died\" is now an opener, then a comma, then the main sentence."] },
+    { q: "Does this sentence need a comma before \"and\"? \"The juror stood up and walked to the window.\"",
+      opts: ["Yes. Always put a comma before \"and\".", "No. \"walked to the window\" is not a complete sentence on its own.", "Yes, because it is a long sentence.", "No, because commas never go before \"and\"."], ans: 1,
+      why: ["Not always. The comma goes before \"and\" only when it joins two complete sentences (or ends a list).",
+            "One subject (the juror) doing two things. \"Walked to the window\" has no subject of its own, so no comma.",
+            "Length does not decide it. Two complete sentences decide it.",
+            "Too far: commas do go before \"and\" when it joins two complete sentences, and before the last item of a list."] },
+    { q: "Which one is a complete sentence?",
+      opts: ["Sitting in the hot jury room.", "The man who lived downstairs.", "The jury filed into the room.", "Although everyone had voted."], ans: 2,
+      why: ["Fragment: who is sitting? No subject and no main verb.",
+            "Fragment: a subject with no main verb. The man who lived downstairs... did what?",
+            "Subject (the jury) + main verb (filed) + a finished thought.",
+            "Fragment: \"although\" makes it wait for the rest of the thought."] },
+    { q: "Which version is correct?",
+      opts: ["When the bell rang the students ran outside.", "When the bell rang, the students ran outside.", "When, the bell rang the students ran outside.", "When the bell rang the students, ran outside."], ans: 1,
+      why: ["Missing the opener comma after \"When the bell rang\".",
+            "Comma after an opener, right where the main sentence (\"the students ran\") begins.",
+            "That comma cuts the opener in half.",
+            "A comma between the subject (students) and the verb (ran) breaks the sentence."] },
+    { q: "Name the problem: \"We waited for an hour the bus never came.\"",
+      opts: ["run-on", "fragment", "missing list comma", "nothing is wrong"], ans: 0,
+      why: ["Run-on: two complete sentences with nothing between them. Fix: \"We waited for an hour, but the bus never came.\"",
+            "Each half is complete, so neither part is a fragment.",
+            "There is no list.",
+            "Read it aloud: you need a stop between \"hour\" and \"the bus\"."] }
+  ]
+},
+{
+  id: "spot", title: "Spot the Device", skill: "Literary devices", mins: 7, type: "mc",
+  how: "New examples, same devices from last week. Name the device, then say what gave it away.",
+  bankTitle: "The devices",
+  bank: [
+    ["Stage directions", "The playwright's instructions in a script, usually in italics or brackets: setting, actions, how lines are said. Nobody says them aloud."],
+    ["Direct characterization", "The writer tells you a trait outright: \"She was greedy.\""],
+    ["Indirect characterization", "You work out a trait from what a character says and does, and how others react. You must point to evidence."],
+    ["External conflict", "A struggle with something outside a character: another person, a group, society, or nature."],
+    ["Internal conflict", "A struggle inside one character's own mind."]
+  ],
+  items: [
+    { q: "COACH: (slamming her clipboard on the bench) Again!  The words in parentheses are...",
+      opts: ["dialogue", "a stage direction", "direct characterization", "internal conflict"], ans: 1,
+      why: ["Dialogue is what the coach says: \"Again!\"",
+            "A stage direction tells the actor what to do and how. Nobody says it aloud.",
+            "Direct characterization names a trait (\"the coach was angry\"). This is an action.",
+            "Internal conflict is a struggle inside a mind. This is an action on stage."] },
+    { q: "\"Tasha was the most generous person on the block.\" This is...",
+      opts: ["direct characterization", "indirect characterization", "external conflict", "a stage direction"], ans: 0,
+      why: ["The writer tells us the trait (generous) outright.",
+            "Indirect would show it through what she does or says, or how others react.",
+            "No struggle here.",
+            "Not an instruction to an actor. It is narration."] },
+    { q: "\"Every morning, Mr. Ruiz left a bag of oranges on his neighbor's step and never said a word about it.\" This is...",
+      opts: ["direct characterization", "indirect characterization", "internal conflict", "external conflict"], ans: 1,
+      why: ["Nobody says \"Mr. Ruiz is kind.\" We have to work it out.",
+            "His actions show he is generous and modest, without the writer naming the trait.",
+            "No struggle inside his mind is shown.",
+            "No struggle with anything outside him either."] },
+    { q: "\"Eli wanted to tell the truth about the broken window, but he was terrified of losing his friends.\" This is...",
+      opts: ["external conflict", "internal conflict", "a stage direction", "dialogue"], ans: 1,
+      why: ["The struggle is not against another person or nature. It happens inside Eli.",
+            "Internal conflict: two things Eli wants pull against each other in his own mind.",
+            "This is narration, not an instruction to an actor.",
+            "No one is speaking."] },
+    { q: "\"The hikers raced to reach the shelter before the blizzard closed the trail.\" Which kind of conflict?",
+      opts: ["internal", "external: person against nature", "external: person against person", "no conflict"], ans: 1,
+      why: ["Nothing here happens inside one mind.",
+            "The hikers struggle against the storm: nature.",
+            "No other person stands in their way.",
+            "A race against a blizzard is definitely a struggle."] },
+    { q: "In a script, which line would an audience NEVER hear spoken aloud?",
+      opts: ["SAM: I didn't do it!", "(Sam backs slowly toward the door.)", "MOM: Then who did?", "SAM: Ask the dog."], ans: 1,
+      why: ["Dialogue: Sam says it.",
+            "A stage direction. The audience sees Sam back away but never hears these words.",
+            "Dialogue: Mom says it.",
+            "Dialogue, and a terrible alibi."] },
+    { q: "Which detail is INDIRECT characterization of a nervous character?",
+      opts: ["She was nervous.", "Her hands shook as she read the note aloud.", "(Lights fade.)", "It was raining outside."], ans: 1,
+      why: ["That names the trait outright: direct characterization.",
+            "Her action shows the nerves without naming them.",
+            "A stage direction about lighting, not about her.",
+            "Setting, not character."] },
+    { q: "\"Two teams argued for an hour over who had booked the gym first.\" Which kind of conflict?",
+      opts: ["internal", "external: person against person", "external: person against nature", "no conflict"], ans: 1,
+      why: ["The argument is between people, not inside one mind.",
+            "People struggling against other people.",
+            "No storm, no wilderness. Just a gym schedule.",
+            "An hour-long argument is a conflict."] },
+    { q: "From Act I: nobody in the play says Juror 7 is impatient. How do we know he is?",
+      opts: ["A stage direction says, \"Juror 7 is impatient.\"", "He keeps pushing the jury to vote fast because he has tickets for that night.", "The judge describes him that way.", "We have to guess; there is no evidence."], ans: 1,
+      why: ["The play never labels him like that. That would be direct characterization.",
+            "Indirect characterization: his own words and actions show the trait.",
+            "The judge never describes the jurors.",
+            "Indirect does not mean guessing. We can point to what he says and does."] },
+    { q: "From Act I: Juror 3 says, \"I never saw a guiltier man in my life,\" before anyone has talked about the evidence. What does the line do?",
+      opts: ["Direct characterization: the playwright tells us Juror 3 is stubborn.", "Indirect characterization: his own words show he made up his mind early.", "It is a stage direction.", "It shows internal conflict."], ans: 1,
+      why: ["No narrator is telling us a trait. It is a character's own line.",
+            "His words, said before any discussion, show he decided before the talking began.",
+            "It is spoken aloud, so it is dialogue, not a stage direction.",
+            "He sounds completely sure of himself, not torn."] }
+  ]
+},
+{
+  id: "evidence", title: "Evidence Detective", skill: "SAT-style reading", mins: 10, type: "mc",
+  how: "SAT-style questions on two short passages. Read the passage together first. On the real test, the best answer is the one the text actually supports, not the one that sounds smart.",
+  bankTitle: "SAT moves to use",
+  bank: [
+    ["Main idea", "What is the whole passage mostly about? Wrong answers are often too narrow (one detail) or too big (more than the text says)."],
+    ["Words in context", "Swap each choice into the sentence. The right one keeps the meaning of that sentence, even if the word has other meanings."],
+    ["Evidence", "Which line PROVES the point? A detail that only repeats the claim, or just describes a scene, is not proof."],
+    ["Inference", "What MUST be true, based on the text? Not what might be true."]
+  ],
+  passages: {
+    p1: { title: "Passage 1: The Twentieth Hand",
+      text: "When the student council voted on whether to cancel the spring dance, nineteen hands went up for canceling. One stayed down. Priya, a ninth grader who rarely spoke at meetings, said she was not sure the budget numbers were right. Several older members sighed loudly. The president reminded her that the council had to decide before lunch. Priya opened her notebook and pointed to a line: the council had counted the DJ's fee twice. The room went quiet. Ten minutes later, the treasurer, red-faced, admitted the mistake, and the council agreed to look at the budget again." },
+    p2: { title: "Passage 2: Hot Heads",
+      text: "People have long said that hot weather makes tempers flare, and researchers have tested whether the saying holds up. In one study, scientists looked through tens of thousands of Major League Baseball games and found that pitchers were more likely to hit batters with a pitch on very hot days. Other studies have linked hotter temperatures to more angry horn honking in traffic. Heat does not force anyone to lose their temper. But it seems to shorten the fuse: a small annoyance that we would shrug off on a cool day can feel much bigger when we are sweating and uncomfortable." }
+  },
+  items: [
+    { passage: "p1", q: "Which choice best states the main idea of Passage 1?",
+      opts: ["One student's careful check made the group rethink a decision.", "Student councils should never cancel dances.", "Older students are unkind to younger students.", "The treasurer is bad at math."], ans: 0,
+      why: ["It covers the whole passage: one hand stays down, she points to the error, and the council looks again.",
+            "Too big. The passage never argues about dances in general.",
+            "Too narrow. The sighing is one detail, not the point.",
+            "Too narrow and too harsh. One mistake is one detail."] },
+    { passage: "p2", q: "As used in Passage 2, \"shorten the fuse\" most nearly means...",
+      opts: ["make people quicker to get angry", "cause power outages", "make people sleepier", "make the day shorter"], ans: 0,
+      why: ["A fuse burns down to an explosion. A shorter fuse means a faster blow-up: anger comes quicker.",
+            "A literal reading of \"fuse\". The passage is about tempers, not electricity.",
+            "Nothing in the passage is about being tired.",
+            "Days are not mentioned."] },
+    { passage: "p1", q: "The older members \"sighed loudly.\" What does that most likely suggest?",
+      opts: ["They were impatient with Priya's doubt.", "They were tired from a long meeting.", "They agreed with Priya.", "They were feeling sick."], ans: 0,
+      why: ["The sighs come right after she questions the numbers, and the president pushes to finish. Best supported.",
+            "Possible, but the text ties the sighs to her doubt, not to the meeting's length. SAT wants the BEST supported answer.",
+            "People who agree do not usually sigh at you.",
+            "Nothing points to illness."] },
+    { passage: "p2", q: "Which claim does Passage 2 make?",
+      opts: ["Heat makes people more likely to react angrily to small problems.", "Heat forces people to become violent.", "Baseball should only be played in cool weather.", "Honking makes heat waves worse."], ans: 0,
+      why: ["That is the last sentence's point: small annoyances feel bigger in the heat.",
+            "The passage says the opposite: \"Heat does not force anyone to lose their temper.\" Watch for answers that go too far.",
+            "The passage reports a baseball study; it never gives advice about baseball.",
+            "Backwards: heat is linked to honking, not the other way around."] },
+    { passage: "p1", q: "Which line best supports the idea that Priya's doubt was reasonable?",
+      opts: ["\"Priya, a ninth grader who rarely spoke at meetings\"", "\"Several older members sighed loudly.\"", "\"the council had counted the DJ's fee twice\"", "\"The room went quiet.\""], ans: 2,
+      why: ["This tells us who she is, not whether she was right.",
+            "This shows how others reacted, not whether she was right.",
+            "This is the proof: there really was an error in the numbers.",
+            "This shows a mood, not a fact about the budget."] },
+    { passage: "p2", q: "Which detail gives the strongest EVIDENCE that heat affects behavior?",
+      opts: ["\"People have long said that hot weather makes tempers flare\"", "\"pitchers were more likely to hit batters with a pitch on very hot days\"", "\"Heat does not force anyone to lose their temper.\"", "\"when we are sweating and uncomfortable\""], ans: 1,
+      why: ["A saying is not evidence. The passage even says researchers had to test it.",
+            "A study of real games is evidence: a measured pattern.",
+            "That limits the claim; it does not prove it.",
+            "That describes a feeling. It is not data."] }
+  ],
+  talk: "Talk it over (no points): Act I puts the jury in a hot room on a hot day with a fan that does not work. After reading Passage 2, why might a playwright choose that setting?"
+},
+{
+  id: "jurors", title: "Juror Quick-Fire", skill: "Act I recall (only what we covered)", mins: 6, type: "mc",
+  how: "Fast questions on the opening of Act I only, up to the two witnesses. Nothing new from later in the play.",
+  items: [
+    { q: "What does the judge say the verdict must be?",
+      opts: ["a majority vote", "unanimous", "decided by the judge", "eight out of twelve"], ans: 1,
+      why: ["A majority is not enough here.", "All twelve must agree: unanimous (one mind).", "The jury decides, not the judge.", "Not enough. All twelve must agree."] },
+    { q: "What is the first vote?",
+      opts: ["12 to 0, guilty", "11 to 1, guilty", "6 to 6", "10 to 2, not guilty"], ans: 1,
+      why: ["One juror does not raise his hand for guilty.", "Eleven guilty, one not guilty.", "Not even close.", "Most of the room votes guilty."] },
+    { q: "Who casts the one vote of not guilty?",
+      opts: ["Juror 3", "Juror 7", "Juror 8", "the Foreman"], ans: 2,
+      why: ["Juror 3 is one of the most certain guilty votes.", "Juror 7 votes guilty and wants to leave.", "Juror 8 stands alone.", "The Foreman runs the vote and votes guilty."] },
+    { q: "Why does Juror 8 vote not guilty?",
+      opts: ["He is sure the boy is innocent.", "He thinks they owe the boy some discussion before deciding.", "He wants to go home early.", "He dislikes Juror 3."], ans: 1,
+      why: ["The trap. He does not say he is sure. He says he does not know.", "\"I think maybe we owe him a few words.\" He wants them to talk before sending a boy to his death.", "The opposite: talking keeps everyone there longer.", "Nothing about a grudge. His reason is about the boy."] },
+    { q: "What is at stake if the jury votes guilty?",
+      opts: ["a fine", "a short jail stay", "the death penalty", "community service"], ans: 2,
+      why: ["Much more serious than that.", "Much more serious than that.", "The judge makes clear a guilty verdict means the death penalty.", "Much more serious than that."] },
+    { q: "If a juror has a reasonable doubt, the juror must vote...",
+      opts: ["guilty", "not guilty", "whatever the majority votes", "to ask the judge"], ans: 1,
+      why: ["Guilty is only for when there is no reasonable doubt.", "Reasonable doubt means the case is not proven, so the vote is not guilty.", "That would be conforming, not judging.", "The judge has already given the rule."] },
+    { q: "Why is Juror 7 in such a hurry?",
+      opts: ["He has tickets for that night.", "He has a sick child at home.", "He has a plane to catch.", "He has a job interview."], ans: 0,
+      why: ["He keeps pushing the vote because of his tickets.", "Not him.", "Not him.", "Not him."] },
+    { q: "What is the jury room like when they walk in?",
+      opts: ["cold, with the heat broken", "hot, and the fan does not work", "noisy, next to a train yard", "dark, with no windows"], ans: 1,
+      why: ["The opposite problem.", "A hot day, and the fan does not work. The playwright builds a room nobody wants to stay in.", "Not the room. (The el train comes up in one witness's story.)", "The room has a window."] },
+    { q: "Where does the old man who is a witness live?",
+      opts: ["across the street", "in the apartment downstairs", "in the next building", "upstairs"], ans: 1,
+      why: ["That is the other witness, the woman.", "He lives in the apartment downstairs.", "No.", "No: downstairs."] },
+    { q: "How does the woman across the street say she saw the crime?",
+      opts: ["through the windows of a passing el train", "on a security camera", "from the hallway", "in a mirror"], ans: 0,
+      why: ["She says she saw it through the windows of an el (elevated) train passing by.", "No cameras here.", "She lives across the street, not in the building.", "No mirror."] }
+  ]
+},
+{
+  id: "holdout", title: "Hold Out!", skill: "Argument and speaking", mins: 10, type: "holdout",
+  how: "Draw a claim. You get 60 seconds to plan, then up to 90 seconds to convince the other player, like a lone juror holding out. The listener asks ONE objection, you answer it, and then the listener scores you honestly.",
+  frame: [
+    "My claim: ___.",
+    "For example, ___.",
+    "This matters because ___.",
+    "Some people say ___, but ___."
+  ],
+  rubric: [
+    ["Clear claim", "said one clear position at the start"],
+    ["Evidence", "gave a real example or fact"],
+    ["Reasoning", "explained HOW the example proves the claim"],
+    ["Concession", "admitted the other side (\"Some people say...\") and answered it"],
+    ["Handled the objection", "answered the listener's objection without dodging"]
+  ],
+  claims: [
+    "Cereal is a soup.",
+    "A hot dog is a sandwich.",
+    "Homework should be done before school, not after.",
+    "Cats would make better class presidents than dogs.",
+    "Pineapple belongs on pizza.",
+    "Summer vacation should be in the winter.",
+    "Being able to pause time is the best superpower.",
+    "Every phone should shut off at 9 PM.",
+    "Breakfast food tastes better at dinner.",
+    "A tie in a game is worse than a loss."
+  ],
+  cool: {
+    title: "Last thought (private, no points)",
+    q: "Just think, and share only if you want to: when have you been the only one in a group who saw something differently? What made it easy or hard to say so?",
+    teacher: "A credible answer names a real moment (a group project, a team, friends choosing a plan) and one reason it was hard or easy (didn't want to look silly, had proof, trusted the group). Invite, don't require. Never ask for anything painful."
+  }
+}
+];
+
+</script>
+<script>
+(function(){
+const R = window.ROUNDS;
+const KEY = "tam-gameday-2026-12-12";
+let S = load() || fresh();
+function fresh(){ return { names:["Mr. S","Student"], first:1, scores:[0,0], streak:[0,0], rs:{}, done:{}, bonus:{}, view:"setup", cur:null }; }
+function load(){ try{ const t = localStorage.getItem(KEY); return t ? JSON.parse(t) : null; }catch(e){ return null; } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+const app = document.getElementById("app");
+const other = p => 1 - p;
+function rIdx(id){ return R.findIndex(r => r.id === id); }
+function rnd(){ return S.cur ? R[rIdx(S.cur.rid)] : null; }
+function starter(id){ return (S.first + rIdx(id)) % 2; }
+function award(p, n){ S.scores[p] += n; if (S.cur){ const a = S.rs[S.cur.rid] || (S.rs[S.cur.rid] = [0,0]); a[p] += n; } }
+let timer = null;
+function stopTimer(){ if (timer){ clearInterval(timer); timer = null; } }
+
+function scoreboard(active){
+  return `<div class="score">${[0,1].map(p => `
+    <div class="pl p${p} ${active===p?"active":""}">
+      <div><div class="nm">${esc(S.names[p])}</div>
+      <div class="meta">${S.streak[p]>=2 ? "On a streak: "+S.streak[p]+" in a row" : (S.cur && S.rs[S.cur.rid] ? "This round: "+S.rs[S.cur.rid][p] : "&nbsp;")}</div></div>
+      <div style="display:flex;align-items:center;gap:10px"><div class="pts" data-testid="score${p}">${S.scores[p]}</div>
+      <div class="adj"><button class="small" data-adj="${p}" data-n="1" title="Fix score: add 1">+1</button><button class="small" data-adj="${p}" data-n="-1" title="Fix score: take 1 away">−1</button></div></div>
+    </div>${p===0?'<div class="vs">vs</div>':""}`).join("")}</div>`;
+}
+function topbar(){
+  return `<header class="top"><div><h1>Twelve Angry Men Game Day</h1><div class="sub">Head to head · nothing new from the play</div></div>
+  <div class="row" style="margin:0">${S.view!=="setup"?'<button class="small" data-go="menu">All rounds</button>':""}${S.view!=="setup"?'<button class="small" data-go="final">Final scores</button>':""}</div></header>`;
+}
+
+function render(){
+  stopTimer();
+  if (S.view === "setup") return renderSetup();
+  if (S.view === "menu") return renderMenu();
+  if (S.view === "final") return renderFinal();
+  const r = rnd();
+  if (S.cur.phase === "intro") return renderIntro(r);
+  if (S.cur.phase === "end") return renderEnd(r);
+  if (r.type === "mc") return renderMC(r);
+  if (r.type === "roots") return renderRoots(r);
+  if (r.type === "holdout") return renderHold(r);
+}
+
+function renderSetup(){
+  app.innerHTML = topbar() + `<div class="card"><div class="kicker">Set up</div><h2>Who is playing?</h2>
+  <div class="grid" style="grid-template-columns:1fr 1fr"><div><label class="muted">Player 1 (blue)</label><input id="n0" value="${esc(S.names[0])}"></div>
+  <div><label class="muted">Player 2 (orange)</label><input id="n1" value="${esc(S.names[1])}"></div></div>
+  <div class="row"><span class="muted">Who goes first in round 1?</span>
+  <button id="f0" class="${S.first===0?"primary":""}">Player 1</button><button id="f1" class="${S.first===1?"primary":""}">Player 2</button>
+  <span class="muted">(after that, the first turn alternates each round)</span></div></div>
+  <div class="card"><div class="kicker">How scoring works</div>
+  <ul style="margin:6px 0 0;padding-left:22px">
+  <li>Right on your own turn: <b>2 points</b>. Three right in a row on your own turns: <b>+1 streak bonus</b>, and again for each one after that.</li>
+  <li>Miss it, and the other player gets <b>one steal</b> for <b>1 point</b>. No speed points, ever.</li>
+  <li>Root Race: 1 point per real word. Hold Out!: up to 5 points from the listener's scorecard.</li>
+  <li>Win a round: <b>+2</b>. Every answer shows why it is right and why each other choice is wrong. Read those out loud.</li></ul>
+  <div class="row end"><button class="primary" id="go" data-testid="start">Start</button></div></div>`;
+  const grab = () => { S.names = [document.getElementById("n0").value.trim()||"Player 1", document.getElementById("n1").value.trim()||"Player 2"]; };
+  document.getElementById("f0").onclick = () => { grab(); S.first = 0; save(); render(); };
+  document.getElementById("f1").onclick = () => { grab(); S.first = 1; save(); render(); };
+  document.getElementById("go").onclick = () => { grab(); S.view = "menu"; save(); render(); };
+}
+
+function renderMenu(){
+  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Pick a round</div><h2>Rounds</h2>
+  <p class="muted" style="margin-top:0">Suggested order is left to right. Short on time? Skip Juror Quick-Fire. Save Hold Out! for last.</p>
+  <div class="grid">${R.map((r,i) => { const s = S.rs[r.id]; return `<button class="rc ${S.done[r.id]?"done":""}" data-round="${r.id}" data-testid="round-${r.id}">
+    <span class="kicker">Round ${i+1} · about ${r.mins} min</span><span class="t">${r.title}</span><span class="s">${r.skill}</span>
+    <span class="res">${S.done[r.id] ? "Done: "+esc(S.names[0])+" "+s[0]+", "+esc(S.names[1])+" "+s[1] : (s ? "In progress" : "")}</span></button>`; }).join("")}</div>
+  <div class="row end"><button data-reset="1" class="small">Reset whole game</button><button class="primary" data-go="final">Final scores</button></div></div>`;
+}
+
+function renderIntro(r){
+  const st = starter(r.id);
+  app.innerHTML = topbar() + scoreboard(st) + `<div class="card"><div class="kicker">Round ${rIdx(r.id)+1} · ${r.skill}</div><h2>${r.title}</h2>
+  <p style="font-size:20px">${r.how}</p>
+  ${r.bank ? `<h3 style="margin-top:14px">${r.bankTitle}</h3><div class="bank">${r.bank.map(b => `<div><b>${b[0]}</b>${b[1]}</div>`).join("")}</div>` : ""}
+  ${r.type==="holdout" ? `<h3 style="margin-top:14px">The holdout frame</h3><ol class="frame">${r.frame.map(f=>`<li>${f}</li>`).join("")}</ol>` : ""}
+  <p class="muted">First turn: <b>${esc(S.names[st])}</b></p>
+  <div class="row end"><button data-go="menu">Back</button><button class="primary" id="begin" data-testid="begin">Begin round</button></div></div>`;
+  document.getElementById("begin").onclick = () => { S.cur.phase = "play"; save(); render(); };
+}
+
+/* ---------- multiple-choice rounds ---------- */
+function renderMC(r){
+  const c = S.cur, it = r.items[c.i], turn = (starter(r.id) + c.i) % 2;
+  const stealer = other(turn);
+  const passage = it.passage ? r.passages[it.passage] : null;
+  const reveal = c.state === "reveal";
+  let banner = "";
+  if (c.state === "steal") banner = `<div class="banner bad">Not quite. ${esc(S.names[stealer])}, want to steal for 1 point? Pick an answer, or pass.</div>`;
+  if (reveal) banner = `<div class="banner ${c.msgType}">${c.msg}</div>`;
+  const active = c.state === "steal" ? stealer : turn;
+  app.innerHTML = topbar() + scoreboard(reveal ? -1 : active) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div class="kicker">${r.title}</div><div class="prog">Question ${c.i+1} of ${r.items.length}</div></div>
+   <div class="turn p${active}">${c.state==="steal" ? "Steal chance: " : "Turn: "}${esc(S.names[active])}</div>
+   ${passage ? `<div class="passage"><div class="pt">${passage.title}</div>${passage.text}</div>` : ""}
+   <div class="q">${it.q}</div>
+   <div class="opts">${it.opts.map((o,k) => {
+     let cls = ""; if (reveal && k === it.ans) cls = "right"; else if (c.picked.includes(k)) cls = "wrong";
+     const dis = reveal || c.picked.includes(k);
+     return `<button class="opt ${cls}" data-opt="${k}" ${dis?"disabled":""} style="${dis?"opacity:1":""}"><span class="n">${k+1}</span><span>${o}${reveal?`<span class="why">${k===it.ans?"Right. ":"Wrong. "}${it.why[k]}</span>`:""}</span></button>`;
+   }).join("")}</div>
+   ${banner}
+   <div class="row end">${c.state==="steal" ? `<button id="pass" data-testid="pass">Pass (no steal)</button>` : ""}
+   ${reveal ? `<button class="primary" id="next" data-testid="next">${c.i+1 < r.items.length ? "Next question" : "Finish round"}</button>` : ""}</div>
+   ${reveal && r.talk && c.i+1 === r.items.length ? `<div class="teacher" style="font-size:17px;color:var(--ink)">${r.talk}</div>` : ""}
+  </div>`;
+  app.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => pickMC(+b.dataset.opt));
+  const pass = document.getElementById("pass"); if (pass) pass.onclick = () => { c.state = "reveal"; c.msgType = "gold"; c.msg = `No steal. The answer is ${it.ans+1}.`; save(); render(); };
+  const nx = document.getElementById("next"); if (nx) nx.onclick = () => { if (c.i+1 < r.items.length){ c.i++; c.state = "ask"; c.picked = []; } else { endRound(r); } save(); render(); };
+}
+function pickMC(k){
+  const r = rnd(), c = S.cur, it = r.items[c.i], turn = (starter(r.id) + c.i) % 2;
+  if (c.state === "reveal" || c.picked.includes(k)) return;
+  if (c.state === "ask"){
+    c.picked.push(k);
+    if (k === it.ans){
+      S.streak[turn]++; let pts = 2, extra = "";
+      if (S.streak[turn] >= 3){ pts += 1; extra = ` Streak bonus: ${S.streak[turn]} in a row, +1.`; }
+      award(turn, pts); c.state = "reveal"; c.msgType = "ok"; c.msg = `Right! ${esc(S.names[turn])} +${pts}.${extra}`;
+    } else { S.streak[turn] = 0; c.state = "steal"; }
+  } else if (c.state === "steal"){
+    const st = other(turn); c.picked.push(k);
+    if (k === it.ans){ award(st, 1); c.msgType = "ok"; c.msg = `Stolen! ${esc(S.names[st])} +1.`; }
+    else { c.msgType = "gold"; c.msg = `No luck for either player. The answer is ${it.ans+1}.`; }
+    c.state = "reveal";
+  }
+  save(); render();
+}
+document.addEventListener("keydown", e => {
+  if (!S.cur || S.view !== "round" || e.target.tagName === "INPUT") return;
+  const r = rnd(); if (!r || r.type !== "mc" || S.cur.phase !== "play") return;
+  if (["1","2","3","4"].includes(e.key)) pickMC(+e.key - 1);
+  if (e.key === "Enter"){ const nx = document.getElementById("next"); if (nx) nx.click(); }
+});
+
+/* ---------- Root Race ---------- */
+function renderRoots(r){
+  const c = S.cur, root = r.roots[c.i], turn = (starter(r.id) + c.i) % 2, judge = other(turn);
+  if (c.t == null) c.t = 45;
+  app.innerHTML = topbar() + scoreboard(turn) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center"><div class="kicker">Root Race</div><div class="prog">Root ${c.i+1} of ${r.roots.length} · stop any time after an even number of turns</div></div>
+   <div class="turn p${turn}">Naming words: ${esc(S.names[turn])} · Judge: ${esc(S.names[judge])}</div>
+   <div class="bigroot">${root.root}</div>
+   <p style="text-align:center;font-size:21px;margin:4px 0">means <b>${root.meaning}</b> <span class="muted">(${root.from})</span> · example: ${root.ex}</p>
+   ${root.trap ? `<p style="text-align:center" class="muted">${root.trap}</p>` : ""}
+   <div class="timer ${c.t<=10?"low":""}" id="clock">${c.t}</div>
+   <div class="row" style="justify-content:center"><button class="primary" id="startT" data-testid="timer">${c.running?"Pause":(c.t===45?"Start 45 seconds":(c.t===0?"Time!":"Resume"))}</button><button id="resetT" class="small">Reset clock</button></div>
+   <div class="tally"><button id="minus" aria-label="take away one word">−1</button><div class="num" data-testid="tally">${c.tally||0}</div><button id="plus" class="primary" data-testid="plus" aria-label="count one word">+1</button></div>
+   <p class="muted" style="text-align:center;margin:0">${esc(S.names[judge])} taps +1 for each word that counts.</p>
+   <div class="row" style="justify-content:center"><button id="showS" class="small">${c.showS?"Hide":"Show"} sample words</button></div>
+   ${c.showS ? `<div class="chips" style="justify-content:center">${root.samples.map(w=>`<span class="chip">${w}</span>`).join("")}</div>` : ""}
+   <div class="row end"><button id="bank" class="primary" data-testid="bank">Bank ${c.tally||0} point${(c.tally||0)===1?"":"s"} and next turn</button><button id="endR">End round</button></div>
+  </div>`;
+  const clock = document.getElementById("clock");
+  const tick = () => { c.t = Math.max(0, c.t - 1); clock.textContent = c.t; clock.classList.toggle("low", c.t <= 10);
+    if (c.t === 0){ stopTimer(); c.running = false; beep(); save(); render(); } };
+  if (c.running) timer = setInterval(tick, 1000);
+  document.getElementById("startT").onclick = () => { if (c.t === 0) return; c.running = !c.running; save(); render(); };
+  document.getElementById("resetT").onclick = () => { c.running = false; c.t = 45; save(); render(); };
+  document.getElementById("plus").onclick = () => { c.tally = (c.tally||0) + 1; save(); render(); };
+  document.getElementById("minus").onclick = () => { c.tally = Math.max(0, (c.tally||0) - 1); save(); render(); };
+  document.getElementById("showS").onclick = () => { c.showS = !c.showS; save(); render(); };
+  document.getElementById("bank").onclick = () => { award(turn, c.tally||0); c.tally = 0; c.t = 45; c.running = false; c.showS = false;
+    if (c.i+1 < r.roots.length) c.i++; else endRound(r); save(); render(); };
+  document.getElementById("endR").onclick = () => { endRound(r); save(); render(); };
+}
+function beep(){ try{ const a = new (window.AudioContext||window.webkitAudioContext)(); const o = a.createOscillator(), g = a.createGain();
+  o.frequency.value = 660; o.connect(g); g.connect(a.destination); g.gain.value = .15; o.start(); o.stop(a.currentTime + .5); }catch(e){} }
+
+/* ---------- Hold Out! ---------- */
+function renderHold(r){
+  const c = S.cur, turn = (starter(r.id) + c.i) % 2, judge = other(turn);
+  if (c.cool) return renderCool(r);
+  if (c.claim == null) c.claim = -1;
+  if (c.t == null){ c.t = 60; c.stage = "plan"; }
+  const claim = c.claim >= 0 ? r.claims[c.claim] : null;
+  const checks = c.checks || (c.checks = [false,false,false,false,false]);
+  const pts = checks.filter(Boolean).length;
+  app.innerHTML = topbar() + scoreboard(turn) + `<div class="card">
+   <div style="display:flex;justify-content:space-between;align-items:center"><div class="kicker">Hold Out!</div><div class="prog">Turn ${c.i+1} · play 2 or 4 turns</div></div>
+   <div class="turn p${turn}">Holding out: ${esc(S.names[turn])} · Listener: ${esc(S.names[judge])}</div>
+   ${claim ? `<div class="claim" data-testid="claim">"${claim}"</div>` : `<p class="claim muted">Draw a claim to start</p>`}
+   <div class="row" style="justify-content:center"><button id="draw" class="${claim?"small":"primary"}" data-testid="draw">${claim?"Draw a different claim":"Draw a claim"}</button></div>
+   ${claim ? `
+   <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+    <div><h3>${c.stage==="plan"?"Plan (60 seconds)":"Talk (up to 90 seconds)"}</h3>
+      <div class="timer ${c.t<=10?"low":""}" id="clock">${c.t}</div>
+      <div class="row" style="justify-content:center"><button class="primary" id="startT">${c.running?"Pause":(c.t===0?"Time!":"Start")}</button>
+      <button id="switch" class="small">${c.stage==="plan"?"Skip to talk":"Back to plan"}</button></div>
+      <ol class="frame" style="margin-top:12px">${r.frame.map(f=>`<li>${f}</li>`).join("")}</ol>
+      <p class="muted">Then the listener asks <b>one</b> objection. Answer it.</p></div>
+    <div class="rub"><h3>${esc(S.names[judge])} scores (1 point each)</h3>
+      ${r.rubric.map((x,k)=>`<label><input type="checkbox" data-chk="${k}" ${checks[k]?"checked":""}><span><b>${x[0]}</b><br><span class="muted">${x[1]}</span></span></label>`).join("")}
+      <div class="banner gold">${pts} point${pts===1?"":"s"}</div></div>
+   </div>` : ""}
+   <div class="row end"><button id="endR">End round</button>${claim?`<button class="primary" id="bank" data-testid="bankH">Bank ${pts} and next turn</button>`:""}</div>
+  </div>`;
+  document.getElementById("draw").onclick = () => { const used = c.used || (c.used = []); let pool = r.claims.map((_,k)=>k).filter(k=>!used.includes(k)); if (!pool.length){ c.used = []; pool = r.claims.map((_,k)=>k); }
+    c.claim = pool[Math.floor(Math.random()*pool.length)]; c.used.push(c.claim); c.t = 60; c.stage = "plan"; c.running = false; save(); render(); };
+  document.getElementById("endR").onclick = () => { c.cool = true; save(); render(); };
+  if (!claim) return;
+  const clock = document.getElementById("clock");
+  const tick = () => { c.t = Math.max(0, c.t - 1); clock.textContent = c.t; clock.classList.toggle("low", c.t <= 10);
+    if (c.t === 0){ stopTimer(); c.running = false; beep(); if (c.stage === "plan"){ c.stage = "talk"; c.t = 90; } save(); render(); } };
+  if (c.running) timer = setInterval(tick, 1000);
+  document.getElementById("startT").onclick = () => { if (c.t === 0) return; c.running = !c.running; save(); render(); };
+  document.getElementById("switch").onclick = () => { c.running = false; if (c.stage === "plan"){ c.stage = "talk"; c.t = 90; } else { c.stage = "plan"; c.t = 60; } save(); render(); };
+  app.querySelectorAll("[data-chk]").forEach(b => b.onchange = () => { checks[+b.dataset.chk] = b.checked; save(); render(); });
+  document.getElementById("bank").onclick = () => { award(turn, pts); c.i++; c.claim = -1; c.checks = null; c.t = 60; c.stage = "plan"; c.running = false; save(); render(); };
+}
+function renderCool(r){
+  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card"><div class="kicker">Hold Out!</div><h2>${r.cool.title}</h2>
+   <p class="q" style="font-weight:500">${r.cool.q}</p>
+   <details class="teacher"><summary>For the teacher</summary>${r.cool.teacher}</details>
+   <div class="row end"><button class="primary" id="fin" data-testid="finishHold">Finish round</button></div></div>`;
+  document.getElementById("fin").onclick = () => { endRound(r); save(); render(); };
+}
+
+/* ---------- round end, final ---------- */
+function endRound(r){
+  stopTimer();
+  const s = S.rs[r.id] || (S.rs[r.id] = [0,0]);
+  if (!S.bonus[r.id]){
+    S.bonus[r.id] = true;
+    if (s[0] !== s[1]){ const w = s[0] > s[1] ? 0 : 1; S.scores[w] += 2; S.cur.winner = w; } else S.cur.winner = -1;
+  }
+  S.done[r.id] = true; S.cur.phase = "end";
+}
+function renderEnd(r){
+  const s = S.rs[r.id] || [0,0], w = S.cur.winner;
+  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">${r.title} · round over</div>
+   <div class="w" style="color:${w===0?"var(--p0)":w===1?"var(--p1)":"var(--ink)"}">${w>=0 ? esc(S.names[w])+" wins the round" : "Tied round"}</div>
+   <p style="font-size:20px">${esc(S.names[0])} ${s[0]} · ${esc(S.names[1])} ${s[1]}${w>=0?" · round winner +2":" · no bonus on a tie"}</p>
+   <div class="row" style="justify-content:center"><button class="primary" data-go="menu" data-testid="toMenu">Pick the next round</button></div></div>`;
+}
+function renderFinal(){
+  const [a,b] = S.scores, w = a===b ? -1 : (a>b?0:1);
+  app.innerHTML = topbar() + scoreboard(-1) + `<div class="card final"><div class="kicker">Final</div>
+   <div class="w" style="color:${w===0?"var(--p0)":w===1?"var(--p1)":"var(--ink)"}">${w>=0 ? esc(S.names[w])+" wins!" : "It's a tie!"}</div>
+   <table class="res"><tr><th>Round</th><th>${esc(S.names[0])}</th><th>${esc(S.names[1])}</th></tr>
+   ${R.filter(r=>S.rs[r.id]).map(r=>`<tr><td>${r.title}</td><td>${S.rs[r.id][0]}</td><td>${S.rs[r.id][1]}</td></tr>`).join("")}
+   <tr><td><b>Total (with round bonuses)</b></td><td><b>${a}</b></td><td><b>${b}</b></td></tr></table>
+   <p class="muted">Ask: which round was hardest, and which rule or word will you remember next week?</p>
+   <div class="row" style="justify-content:center"><button data-go="menu">Back to rounds</button></div></div>`;
+}
+
+/* ---------- global clicks ---------- */
+app.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.go){ if (S.cur && S.cur.phase !== "end" && t.dataset.go !== "round"){ /* leaving mid-round keeps progress */ } S.view = t.dataset.go; save(); render(); }
+  else if (t.dataset.round){ const id = t.dataset.round;
+    if (S.cur && S.cur.rid === id && S.cur.phase !== "end"){ S.view = "round"; }
+    else { S.cur = { rid:id, i:0, phase:"intro", state:"ask", picked:[] }; if (S.done[id]){ S.cur.phase = "end"; S.cur.winner = winnerOf(id); } S.view = "round"; }
+    save(); render(); }
+  else if (t.dataset.adj != null){ S.scores[+t.dataset.adj] = Math.max(0, S.scores[+t.dataset.adj] + (+t.dataset.n)); save(); render(); }
+  else if (t.dataset.reset){ if (!t.dataset.confirm){ t.dataset.confirm = "1"; t.textContent = "Tap again to reset everything"; return; } S = fresh(); save(); render(); }
+});
+function winnerOf(id){ const s = S.rs[id] || [0,0]; return s[0]===s[1] ? -1 : (s[0]>s[1]?0:1); }
+render();
+})();
+</script>
+</body>
+</html>
